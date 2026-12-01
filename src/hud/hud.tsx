@@ -12,6 +12,7 @@ import { Card, FS, INK, OutlineLabel, PAL, PillButton, S, btnState, hover, isHov
 import { BTN, Digits, FramedSprite, Img, NineBg, REV, Sparkles, TILE, sizeOf } from './sprites'
 import { UiTextureWarmer } from './textureWarmer'
 import { WelcomePanel, openWelcome, welcome } from './welcome'
+import { DialoguePanel } from './dialogue'
 import { PushPrompt } from './pushPrompt'
 import { toggleTopDown, topDownView } from '../game/topDown'
 
@@ -716,6 +717,7 @@ export const Hud = () => {
       {completeOpen && <CompletePanel />}
       {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && <PushPrompt />}
       {welcome.open && !session.menuOpen && !soundPanel.open && <WelcomePanel />}
+      {!welcome.open && !session.menuOpen && !soundPanel.open && !completeOpen && <DialoguePanel />}
     </UiEntity>
   )
 }

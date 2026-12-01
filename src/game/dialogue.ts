@@ -1,0 +1,36 @@
+// NPC dialogue state. The panel that draws it is hud/dialogue.tsx; npcs.ts opens it on a click and reads `open` / `npc` to
+// decide when an NPC plays its talk animation. Kept in game/ (not hud/) so the game code never imports the HUD.
+
+import type { NpcProfile } from './npcData'
+
+export const dialogue: { open: boolean; npc: NpcProfile | null; pages: string[]; page: number; openedAt: number } = {
+  open: false,
+  npc: null,
+  pages: [],
+  page: 0,
+  openedAt: 0
+}
+
+export function openDialogue(npc: NpcProfile, pages: string[]) {
+  dialogue.npc = npc
+  dialogue.pages = pages
+  dialogue.page = 0
+  dialogue.open = true
+  dialogue.openedAt = Date.now()
+}
+
+export const isLastPage = () => dialogue.page >= dialogue.pages.length - 1
+
+/** Next page, or close after the last one. */
+export function advanceDialogue() {
+  if (!dialogue.open) return
+  if (isLastPage()) closeDialogue()
+  else {
+    dialogue.page++
+    dialogue.openedAt = Date.now()
+  }
+}
+
+export function closeDialogue() {
+  dialogue.open = false
+}
