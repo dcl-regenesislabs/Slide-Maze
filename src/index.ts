@@ -8,6 +8,7 @@ import { setupHud } from './hud'
 import { setupLobbyDoors } from './game/lobbyDoors'
 import { setupSoloArea } from './game/soloArea'
 import { setupLobbyBoard } from './game/lobbyBoard'
+import { setupLobbyPenguin } from './game/lobbyPenguin'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
 
@@ -21,6 +22,7 @@ export async function main() {
   setupWorld()
   setupLobbyDoors()
   setupLobbyBoard()
+  setupLobbyPenguin()
   setupTopDown()
   setupSoloArea()
   setupEditor()
