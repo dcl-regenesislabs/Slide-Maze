@@ -15,6 +15,8 @@ import { WelcomePanel, openWelcome, welcome } from './welcome'
 import { DialoguePanel } from './dialogue'
 import { PushPrompt } from './pushPrompt'
 import { toggleTopDown, topDownView } from '../game/topDown'
+import { LANGS, LANG_NAMES, Lang, followsDevice, t, uiLang } from '../i18n'
+import { chooseLanguage } from '../game/levelStore'
 
 const hexBad = Color4.create(1, 0.54, 0.48, 1)
 
@@ -82,6 +84,9 @@ const totalPoints = () => progress.reduce((sum, p) => sum + p.bestScore, 0)
 /** Thousands split by a thin gap, since the digit sprites have no comma: 12340 -> "12 340". */
 const spacedDigits = (n: number) => `${n}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 
+/** The level-name pill grows with the name (translated names run longer than the English ones). */
+const nameWidth = (name: string) => Math.max(S(220), Math.round(name.length * FS(22) * 0.56) + S(28))
+
 let lastMoves = 0
 let lastPoints = -1
 const TopBar = () => {
@@ -107,14 +112,14 @@ const TopBar = () => {
         pointerFilter: 'none'
       }}
     >
-      <StatPill id="moves" caption="MOVES" captionFile="hud/label_moves.png" value={`${session.moves}`} digits width={S(100)} />
+      <StatPill id="moves" caption={t('hud.moves')} captionFile="hud/label_moves.png" value={`${session.moves}`} digits width={S(100)} />
       {session.levelIndex < 0 ? (
-        <StatPill caption="CUSTOM LEVEL" value={session.name} width={S(220)} />
+        <StatPill caption={t('hud.customLevel')} value={session.name} width={nameWidth(session.name)} />
       ) : (
-        <StatPill caption="LEVEL" captionFile="hud/label_level.png" captionNum={` ${session.levelIndex + 1}`} value={session.name} width={S(220)} />
+        <StatPill caption={t('hud.level')} captionFile="hud/label_level.png" captionNum={` ${session.levelIndex + 1}`} value={t(`level.${session.levelIndex + 1}`)} width={nameWidth(t(`level.${session.levelIndex + 1}`))} />
       )}
-      <StatPill caption="TIME" captionFile="hud/label_time.png" value={fmtTime(elapsedMs())} digits width={S(120)} />
-      <StatPill id="points" caption="POINTS" value={spacedDigits(points)} digits gap={0.06} width={S(130)} />
+      <StatPill caption={t('hud.time')} captionFile="hud/label_time.png" value={fmtTime(elapsedMs())} digits width={S(120)} />
+      <StatPill id="points" caption={t('hud.points')} value={spacedDigits(points)} digits gap={0.06} width={S(130)} />
     </UiEntity>
   )
 }
@@ -140,7 +145,7 @@ const VolumeSection = (props: { id: string; title: string; width: number; volume
     <UiEntity uiTransform={{ width: props.width, flexDirection: 'column', margin: { top: S(14) }, pointerFilter: 'none' }}>
       <UiEntity uiTransform={{ width: '100%', height: S(42), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', pointerFilter: 'none' }}>
         <OutlineLabel value={props.title} fontSize={FS(22)} color={PAL.text} width={S(180)} height={S(30)} />
-        <PillButton id={`${props.id}-mute`} label={muted ? 'Unmute' : 'Mute'} width={S(120)} height={S(38)} danger={muted} onClick={props.onMute} />
+        <PillButton id={`${props.id}-mute`} label={muted ? t('sound.unmute') : t('sound.mute')} width={S(120)} height={S(38)} danger={muted} onClick={props.onMute} />
       </UiEntity>
       <UiEntity uiTransform={{ width: '100%', height: S(46), flexDirection: 'row', margin: { top: S(6) }, pointerFilter: 'none' }}>
         {VOLUME_STEPS.map((v, i) => (
@@ -159,18 +164,95 @@ const VolumeSection = (props: { id: string; title: string; width: number; volume
   )
 }
 
+// ---- Language: three flag chips (desktop), or a note that the phone's Decentraland app decides ----
+const FLAGS: Record<Lang, { file: string; aspect: number }> = {
+  en: { file: 'assets/images/flags/flag-en.png', aspect: 512 / 342 },
+  es: { file: 'assets/images/flags/flag-es.png', aspect: 510 / 338 },
+  pt: { file: 'assets/images/flags/flag-pt.png', aspect: 457 / 344 }
+}
+
+/** A flag in an ink tile: amber rim when it is the language in use, light rim on hover, the others a little faded. */
+const FlagChip = (props: { lang: Lang; height: number; key?: string }) => {
+  const id = `lang-${props.lang}`
+  const active = uiLang() === props.lang
+  const hov = isHovered(id)
+  const outline = Math.max(2, Math.round(props.height * 0.06))
+  const rim = Math.max(2, Math.round(props.height * 0.08))
+  const flagH = props.height - 2 * (outline + rim)
+  const flag = FLAGS[props.lang]
+  return (
+    <UiEntity
+      uiTransform={{
+        width: Math.round(flagH * flag.aspect) + 2 * (outline + rim),
+        height: props.height,
+        padding: outline,
+        margin: { left: S(6), right: S(6) },
+        borderRadius: Math.round(props.height * 0.22),
+        pointerFilter: 'block'
+      }}
+      uiBackground={{ color: INK }}
+      onMouseDown={() => {
+        press(id)
+        chooseLanguage(props.lang)
+      }}
+      {...hover(id)}
+    >
+      <UiEntity
+        uiTransform={{ width: '100%', height: '100%', padding: rim, borderRadius: Math.round(props.height * 0.16), pointerFilter: 'none' }}
+        uiBackground={{ color: active ? PAL.amber : hov ? PAL.rim : PAL.rimDim }}
+      >
+        <UiEntity
+          uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}
+          uiBackground={{ texture: { src: flag.file }, textureMode: 'stretch', color: active || hov ? Color4.White() : Color4.create(1, 1, 1, 0.55) }}
+        />
+      </UiEntity>
+    </UiEntity>
+  )
+}
+
+// Height the language section adds to the sound panel. Phones only get a note (the app decides), and their canvas is
+// 720 tall, so that version is kept short.
+const languageSectionH = () => (followsDevice() ? S(74) : S(118))
+
+const LanguageSection = (props: { width: number }) => (
+  <UiEntity uiTransform={{ width: props.width, flexDirection: 'column', margin: { top: followsDevice() ? S(8) : S(14) }, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: '100%', height: S(42), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', pointerFilter: 'none' }}>
+      <OutlineLabel value={t('lang.title')} fontSize={FS(22)} color={PAL.text} width={S(180)} height={S(30)} align="middle-left" />
+      <OutlineLabel value={LANG_NAMES[uiLang()]} fontSize={FS(18)} color={PAL.dim} width={S(180)} height={S(30)} align="middle-right" />
+    </UiEntity>
+    {followsDevice() ? (
+      <Label
+        value={t('lang.followsDevice')}
+        fontSize={FS(16)}
+        font="sans-serif"
+        color={PAL.dim}
+        textAlign="middle-left"
+        textWrap="wrap"
+        uiTransform={{ width: '100%', height: S(24) }}
+      />
+    ) : (
+      <UiEntity uiTransform={{ width: '100%', height: S(50), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', margin: { top: S(6) }, pointerFilter: 'none' }}>
+        {LANGS.map((l) => (
+          <FlagChip key={`flag-${l}`} lang={l} height={S(48)} />
+        ))}
+      </UiEntity>
+    )}
+  </UiEntity>
+)
+
 const SoundPanel = () => {
   const w = S(520)
-  const h = S(380)
+  const h = S(380) + languageSectionH()
   return (
     <UiEntity
       uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
     >
       <Card width={w} height={h} dir="column" align="center" block>
-        <OutlineLabel value="Sound" fontSize={FS(28)} color={PAL.amber} width="100%" height={S(40)} />
-        <VolumeSection id="music" title="Music" width={w - S(48)} volume={music.volume} muted={music.muted} onVolume={setMusicVolume} onMute={toggleMusicMute} />
-        <VolumeSection id="sfx" title="Effects" width={w - S(48)} volume={sfx.volume} muted={sfx.muted} onVolume={setSfxVolume} onMute={toggleMute} />
-        <PillButton id="close-sound" danger label="Close" width={S(140)} height={S(44)} margin={{ top: S(16) }} onClick={() => (soundPanel.open = false)} />
+        <OutlineLabel value={t('sound.title')} fontSize={FS(28)} color={PAL.amber} width="100%" height={S(40)} />
+        <VolumeSection id="music" title={t('sound.music')} width={w - S(48)} volume={music.volume} muted={music.muted} onVolume={setMusicVolume} onMute={toggleMusicMute} />
+        <VolumeSection id="sfx" title={t('sound.effects')} width={w - S(48)} volume={sfx.volume} muted={sfx.muted} onVolume={setSfxVolume} onMute={toggleMute} />
+        <LanguageSection width={w - S(48)} />
+        <PillButton id="close-sound" danger label={t('common.close')} width={S(140)} height={S(44)} margin={{ top: S(16) }} onClick={() => (soundPanel.open = false)} />
       </Card>
     </UiEntity>
   )
@@ -242,15 +324,15 @@ const SideButtons = () => {
   // No Close entry (tapping Options again closes it), no Editor entry and no Level code entry (the editor is on hold, and the
   // codes only matter for its levels).
   const items: MenuEntry[] = [
-    { id: 'menu', file: 'menu_labeled/menu_levels', label: 'Levels', onClick: act(toggleMenu) }
+    { id: 'menu', file: 'menu_labeled/menu_levels', label: t('menu.levels'), onClick: act(toggleMenu) }
   ]
-  if (!session.inLobby) items.push({ id: 'lobby', file: 'menu_labeled/menu_lobby', label: 'Lobby', onClick: act(returnToLobby) })
-  if (!session.inLobby && !session.unlocked) items.push({ id: 'hint', file: 'menu_labeled/menu_hint', label: 'Hint', onClick: act(showHint) })
-  if (!session.inLobby) items.push({ id: 'restart', file: 'menu_labeled/menu_restart', label: 'Restart', onClick: act(restartLevel) })
-  if (!session.inLobby) items.push({ id: 'topdown', file: topDownView.on ? 'menu_labeled/menu_3d_view' : 'menu_labeled/menu_top_down_view', label: topDownView.on ? '3D view' : 'Top-down view', onClick: act(toggleTopDown) })
+  if (!session.inLobby) items.push({ id: 'lobby', file: 'menu_labeled/menu_lobby', label: t('common.lobby'), onClick: act(returnToLobby) })
+  if (!session.inLobby && !session.unlocked) items.push({ id: 'hint', file: 'menu_labeled/menu_hint', label: t('menu.hint'), onClick: act(showHint) })
+  if (!session.inLobby) items.push({ id: 'restart', file: 'menu_labeled/menu_restart', label: t('common.restart'), onClick: act(restartLevel) })
+  if (!session.inLobby) items.push({ id: 'topdown', file: topDownView.on ? 'menu_labeled/menu_3d_view' : 'menu_labeled/menu_top_down_view', label: topDownView.on ? t('menu.view3d') : t('menu.topDown'), onClick: act(toggleTopDown) })
   // the sound controls live in the menu (a round button beside Options overlapped the top bar on phones)
-  items.push({ id: 'sound', file: sfx.muted ? 'menu_labeled/menu_sounds_off' : 'menu_labeled/menu_sounds_on', label: 'Sounds', onClick: act(() => (soundPanel.open = !soundPanel.open)) })
-  items.push({ id: 'help', file: 'menu_labeled/menu_how_to_play', label: 'How to play', onClick: act(openWelcome) })
+  items.push({ id: 'sound', file: sfx.muted ? 'menu_labeled/menu_sounds_off' : 'menu_labeled/menu_sounds_on', label: t('menu.sounds'), onClick: act(() => (soundPanel.open = !soundPanel.open)) })
+  items.push({ id: 'help', file: 'menu_labeled/menu_how_to_play', label: t('menu.howToPlay'), onClick: act(openWelcome) })
   const pad = S(12)
   const panelW = itemW + pad * 2
   const panelH = pad * 2 + items.length * itemH + (items.length - 1) * gap + S(4)
@@ -266,12 +348,12 @@ const SideButtons = () => {
       }}
     >
       {EDITOR_ENABLED && editorAvailable() && !session.inLobby && session.levelIndex < 0 ? (
-        <PillButton id="back-to-editor" label="Back to editor" width={S(190)} height={h} accent onClick={act(openEditor)} margin={m} />
+        <PillButton id="back-to-editor" label={t('common.backToEditor')} width={S(190)} height={h} accent onClick={act(openEditor)} margin={m} />
       ) : null}
       <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
         <PillButton
           id="options"
-          label="Options"
+          label={t('common.options')}
           sprite={options.open ? 'buttons_labeled/btn_options_open' : 'buttons_labeled/btn_options'}
           width={S(150)}
           height={h}
@@ -322,9 +404,9 @@ const CodePanel = () => {
       }}
     >
       <Card width="100%" height="100%" pad={S(18)} block>
-        <OutlineLabel value="LEVEL CODE" fontSize={FS(26)} color={PAL.amber} width="100%" height={S(36)} />
+        <OutlineLabel value={t('code.title')} fontSize={FS(26)} color={PAL.amber} width="100%" height={S(36)} />
         <Label
-          value="Copy this and send it to review or tweak the level"
+          value={t('code.desc')}
           fontSize={FS(16)}
           font="sans-serif"
           color={PAL.dim}
@@ -355,14 +437,14 @@ const CodePanel = () => {
         <UiEntity uiTransform={{ flexDirection: 'row', height: S(50), pointerFilter: 'none' }}>
           <PillButton
             id="copy"
-            label={copied ? 'Copied!' : 'Copy code'}
+            label={copied ? t('code.copied') : t('code.copy')}
             width={S(180)}
             height={S(46)}
             accent
             onClick={copyLevelCode}
             margin={{ right: S(12) }}
           />
-          <PillButton id="close-code" danger label="Close" width={S(140)} height={S(46)} onClick={toggleCode} />
+          <PillButton id="close-code" danger label={t('common.close')} width={S(140)} height={S(46)} onClick={toggleCode} />
         </UiEntity>
       </Card>
     </UiEntity>
@@ -388,9 +470,9 @@ const CompletePanel = () => {
       }}
     >
       <Card width="100%" height="100%" pad={S(20)} rim={PAL.good} block>
-        <OutlineLabel value="LEVEL COMPLETE!" fontSize={FS(34)} color={PAL.good} width="100%" height={S(48)} />
+        <OutlineLabel value={t('complete.title')} fontSize={FS(34)} color={PAL.good} width="100%" height={S(48)} />
         <Label
-          value={`Moves  <b>${session.moves}</b>${best && !newBest ? `   (best ${best.bestMoves})` : ''}`}
+          value={t('complete.moves', { moves: session.moves }) + (best && !newBest ? t('complete.best', { best: best.bestMoves }) : '')}
           fontSize={FS(22)}
           font="sans-serif"
           color={PAL.text}
@@ -398,7 +480,7 @@ const CompletePanel = () => {
           uiTransform={{ width: '100%', height: S(34), margin: { top: S(10) } }}
         />
         <Label
-          value={`Time  <b>${fmtTime(session.finishedAt - session.startedAt)}</b>${best ? `   (best ${fmtTime(best.bestTimeMs)})` : ''}`}
+          value={t('complete.time', { time: fmtTime(session.finishedAt - session.startedAt) }) + (best ? t('complete.best', { best: fmtTime(best.bestTimeMs) }) : '')}
           fontSize={FS(22)}
           font="sans-serif"
           color={PAL.text}
@@ -407,7 +489,7 @@ const CompletePanel = () => {
         />
         {scored ? (
           <OutlineLabel
-            value={`+${fmtPts(session.runScore)} pts${session.runNewBest ? '   New best!' : ''}`}
+            value={t('complete.points', { points: fmtPts(session.runScore) }) + (session.runNewBest ? t('complete.newBest') : '')}
             fontSize={FS(24)}
             color={PAL.amber}
             width="100%"
@@ -417,13 +499,13 @@ const CompletePanel = () => {
         {scored ? <UiEntity uiTransform={{ height: S(12), pointerFilter: 'none' }} /> : null}
         <UiEntity uiTransform={{ flexDirection: 'row', height: S(50), pointerFilter: 'none' }}>
           {custom ? (
-            <PillButton id="back-edit" label="Back to editor" width={S(200)} height={S(46)} accent onClick={openEditor} margin={{ right: S(12) }} />
+            <PillButton id="back-edit" label={t('common.backToEditor')} width={S(200)} height={S(46)} accent onClick={openEditor} margin={{ right: S(12) }} />
           ) : null}
           {hasNextLevel() ? (
-            <PillButton id="next" label="Next level" width={S(190)} height={S(46)} accent onClick={nextLevel} margin={{ right: S(12) }} />
+            <PillButton id="next" label={t('complete.nextLevel')} width={S(190)} height={S(46)} accent onClick={nextLevel} margin={{ right: S(12) }} />
           ) : null}
-          <PillButton id="again" label="Play again" width={S(170)} height={S(46)} accent={!hasNextLevel() && !custom} onClick={restartLevel} margin={{ right: S(12) }} />
-          <PillButton id="lobby2" label="Lobby" width={S(120)} height={S(46)} onClick={returnToLobby} />
+          <PillButton id="again" label={t('complete.playAgain')} width={S(170)} height={S(46)} accent={!hasNextLevel() && !custom} onClick={restartLevel} margin={{ right: S(12) }} />
+          <PillButton id="lobby2" label={t('common.lobby')} width={S(120)} height={S(46)} onClick={returnToLobby} />
         </UiEntity>
       </Card>
     </UiEntity>
@@ -434,8 +516,8 @@ const MyLevelRow = (props: { id: string; name: string; key?: string }) => (
   <UiEntity uiTransform={{ width: '100%', height: S(50), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', margin: { bottom: S(6) }, pointerFilter: 'none' }}>
     <Label value={props.name} fontSize={FS(20)} font="sans-serif" color={PAL.text} textAlign="middle-left" uiTransform={{ width: S(300), height: S(40) }} />
     <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
-      <PillButton id={`load-${props.id}`} label="Edit" width={S(90)} height={S(42)} accent onClick={() => loadMyLevel(props.id)} margin={{ right: S(8) }} />
-      <PillButton id={`del-${props.id}`} label="Delete" width={S(100)} height={S(42)} onClick={() => deleteMyLevel(props.id)} />
+      <PillButton id={`load-${props.id}`} label={t('mine.edit')} width={S(90)} height={S(42)} accent onClick={() => loadMyLevel(props.id)} margin={{ right: S(8) }} />
+      <PillButton id={`del-${props.id}`} label={t('mine.delete')} width={S(100)} height={S(42)} onClick={() => deleteMyLevel(props.id)} />
     </UiEntity>
   </UiEntity>
 )
@@ -457,9 +539,9 @@ const MyLevelsPanel = () => {
       }}
     >
       <Card width="100%" height="100%" pad={S(18)} block justify="flex-start">
-        <OutlineLabel value="MY LEVELS" fontSize={FS(26)} color={PAL.amber} width="100%" height={S(40)} />
+        <OutlineLabel value={t('mine.title')} fontSize={FS(26)} color={PAL.amber} width="100%" height={S(40)} />
         <Label
-          value={waiting ? 'Talking to the server...' : myLevels.message || (myLevels.list.length ? 'Pick a level to keep editing.' : 'No saved levels yet. Build one in the editor and press Save.')}
+          value={waiting ? t('mine.waiting') : myLevels.message || (myLevels.list.length ? t('mine.pick') : t('mine.none'))}
           fontSize={FS(15)}
           font="sans-serif"
           color={myLevels.message ? hexBad : PAL.dim}
@@ -473,8 +555,8 @@ const MyLevelsPanel = () => {
           ))}
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', margin: { top: S(8) }, pointerFilter: 'none' }}>
-          <PillButton id="mine-refresh" label="Refresh" width={S(140)} height={S(44)} onClick={openMyLevels} margin={{ right: S(10) }} />
-          <PillButton id="mine-close" danger label="Close" width={S(140)} height={S(44)} onClick={closeMyLevels} />
+          <PillButton id="mine-refresh" label={t('mine.refresh')} width={S(140)} height={S(44)} onClick={openMyLevels} margin={{ right: S(10) }} />
+          <PillButton id="mine-close" danger label={t('common.close')} width={S(140)} height={S(44)} onClick={closeMyLevels} />
         </UiEntity>
       </Card>
     </UiEntity>
@@ -582,16 +664,16 @@ const LevelMenu = () => {
         </UiEntity>
         {pages > 1 ? (
           <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', margin: { bottom: S(6) }, pointerFilter: 'none' }}>
-            <PillButton id="pg-prev" label="< Prev" width={S(100)} height={S(38)} disabled={menuPage === 0} onClick={() => (menuPage = Math.max(0, menuPage - 1))} />
+            <PillButton id="pg-prev" label={t('common.prev')} width={S(100)} height={S(38)} disabled={menuPage === 0} onClick={() => (menuPage = Math.max(0, menuPage - 1))} />
             <UiEntity uiTransform={{ width: S(80), height: S(38), justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}>
               <Digits text={`${menuPage + 1}/${pages}`} h={S(34)} />
             </UiEntity>
-            <PillButton id="pg-next" label="Next >" width={S(100)} height={S(38)} disabled={menuPage >= pages - 1} onClick={() => (menuPage = Math.min(pages - 1, menuPage + 1))} />
+            <PillButton id="pg-next" label={t('common.next')} width={S(100)} height={S(38)} disabled={menuPage >= pages - 1} onClick={() => (menuPage = Math.min(pages - 1, menuPage + 1))} />
           </UiEntity>
         ) : null}
         <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
-          {EDITOR_ENABLED && editorAvailable() ? <PillButton id="menu-mine" label="My levels" width={S(140)} height={S(40)} accent onClick={openMyLevels} margin={{ right: S(10) }} /> : null}
-          <PillButton id="close-menu" label="Close" danger width={S(110)} height={S(40)} onClick={toggleMenu} />
+          {EDITOR_ENABLED && editorAvailable() ? <PillButton id="menu-mine" label={t('mine.title.button')} width={S(140)} height={S(40)} accent onClick={openMyLevels} margin={{ right: S(10) }} /> : null}
+          <PillButton id="close-menu" label={t('common.close')} danger width={S(110)} height={S(40)} onClick={toggleMenu} />
         </UiEntity>
       </Card>
       <Sparkles width={width} size={S(30)} />
@@ -674,15 +756,15 @@ const ToastBanner = () => <Notice id="toast" text={session.toastText} rim={PAL.g
 const StuckPanel = () => (
   <UiEntity uiTransform={{ positionType: 'absolute', position: { top: S(84), left: 0 }, width: '100%', height: S(128), justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}>
     <Card width={S(520)} height={S(124)} rim={PAL.bad} block>
-      <OutlineLabel value="This level can't be solved anymore" fontSize={FS(20)} color={PAL.text} width="100%" height={S(34)} />
-      <PillButton id="stuck-restart" accent label="Restart" width={S(170)} height={S(46)} margin={{ top: S(8) }} onClick={restartLevel} />
+      <OutlineLabel value={t('play.stuck')} fontSize={FS(20)} color={PAL.text} width="100%" height={S(34)} />
+      <PillButton id="stuck-restart" accent label={t('common.restart')} width={S(170)} height={S(46)} margin={{ top: S(8) }} onClick={restartLevel} />
     </Card>
   </UiEntity>
 )
 
 /** Shown between covering the last plate and walking through the exit door. */
 const ExitBanner = () => (
-  <Notice id="exit" text="Exit unlocked! Head for the door" icon="icons/icon_door.png" rim={PAL.good} width={S(400)} />
+  <Notice id="exit" text={t('play.exitUnlocked')} icon="icons/icon_door.png" rim={PAL.good} width={S(400)} />
 )
 
 /** Whether the Level Complete panel is on screen (after its short delay, and not under another full panel). */

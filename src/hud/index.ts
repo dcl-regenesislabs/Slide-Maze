@@ -11,6 +11,7 @@ import { openWelcome, welcome } from './welcome'
 import { phoneHint } from './pushPrompt'
 import { Vector3 } from '@dcl/sdk/math'
 import { mobile, resolvePlatform } from './platform'
+import { pollLanguage } from '../i18n'
 
 // Jump off while the Jump button pushes. The push emote and the top-down view set their own (freeze-all) modifier on the
 // player and lift it when done; this only adds its own when there is none, and only removes the one it added.
@@ -62,6 +63,8 @@ export function setupHud() {
   let welcomeDecided = false
   let wasInLobby = session.inLobby
   engine.addSystem(() => {
+    // the phone / desktop answer arrives a moment after start and decides which language counts: tell 3D text when it lands
+    pollLanguage()
     // --- UI state the HUD render reads (kept out of the render itself) ---
     if (!welcomeDecided && (tutorial.known || Date.now() - startedAt > WELCOME_FALLBACK_MS)) {
       welcomeDecided = true

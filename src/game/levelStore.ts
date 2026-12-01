@@ -9,6 +9,7 @@ import { cleanName } from '../shared/names'
 import { editorCode, importIntoEditor, setEditorStatus } from './editor'
 import { editor, leaderboard, progress } from './session'
 import { setCompleteHandler } from './world'
+import { LANGS, Lang, applySavedLang, pickLang, t } from '../i18n'
 
 export const myLevels = {
   list: [] as { id: string; name: string }[],
@@ -21,7 +22,7 @@ const SERVER_TIMEOUT_MS = 10_000
 
 function send(fn: () => void): boolean {
   if (!isStateSyncronized()) {
-    myLevels.message = 'Connecting to the server... try again in a moment.'
+    myLevels.message = t('mine.connecting')
     return false
   }
   myLevels.waitingSince = Date.now()
@@ -72,6 +73,16 @@ const NAME_WAIT_MS = 10_000
 export const tutorial = { known: false, seen: false }
 let tutorialToSave = false
 
+/**
+ * Desktop language picker (the Sound & language panel): switch the UI now and save the choice with the player's
+ * progress, so it is there on the next visit (sent once the connection is ready). Phones follow the device instead.
+ */
+let langToSave = -1
+export function chooseLanguage(lang: Lang) {
+  pickLang(lang)
+  langToSave = LANGS.indexOf(lang)
+}
+
 /** The player closed How to play: remember it on the server so it does not open on arrival next time. */
 export function markTutorialSeen() {
   if (tutorial.seen) return
@@ -98,6 +109,10 @@ function progressSystem() {
   if (tutorialToSave) {
     tutorialToSave = false
     room.send('tutorialSeen', { v: 1 })
+  }
+  if (langToSave >= 0) {
+    room.send('setLanguage', { v: langToSave })
+    langToSave = -1
   }
 }
 
@@ -139,7 +154,7 @@ export function refreshLeaderboard(): boolean {
 function timeoutSystem() {
   if (myLevels.waitingSince && Date.now() - myLevels.waitingSince > SERVER_TIMEOUT_MS) {
     myLevels.waitingSince = 0
-    myLevels.message = 'The server is not answering yet. It can take about 15 seconds to wake up. Try again.'
+    myLevels.message = t('mine.asleep')
     if (editor.status === 'Saving...') setEditorStatus('bad', myLevels.message)
   }
 }
@@ -158,6 +173,7 @@ export function setupLevelStore() {
   room.onMessage('tutorialState', (data) => {
     tutorial.known = true
     tutorial.seen = tutorial.seen || data.seen
+    applySavedLang(data.lang) // -1 when this player never picked one
   })
   setCompleteHandler(reportCompletion)
   engine.addSystem(progressSystem, 3, 'sm-progress')

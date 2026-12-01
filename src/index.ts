@@ -11,6 +11,7 @@ import { setupLobbyBoard } from './game/lobbyBoard'
 import { setupLobbyPenguin } from './game/lobbyPenguin'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
+import { setupLocalization } from './i18n'
 import { setupNpcs } from './game/npcs'
 
 export async function main() {
@@ -20,6 +21,7 @@ export async function main() {
     initServer()
     return
   }
+  setupLocalization() // first: the setups below read the UI language for their 3D text
   setupWorld()
   setupLobbyDoors()
   setupLobbyBoard()

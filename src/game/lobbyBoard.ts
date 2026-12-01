@@ -10,9 +10,11 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { LOBBY_CENTRE } from './lobby'
 import { refreshLeaderboard } from './levelStore'
 import { leaderboard, session } from './session'
+import { localSprite, onLanguageChanged } from '../i18n'
 
 const SIGN_NAME = 'LEADERBOARD Sign'
-const PANEL = 'assets/images/revamp/buttons_labeled/leaderboard_panel.png' // 1024 x 1280
+const PANEL_FILE = 'buttons_labeled/leaderboard_panel.png' // 1024 x 1280, title baked in (localized copies: hud/sprites.tsx)
+const panelSrc = () => 'assets/images/revamp/' + localSprite(PANEL_FILE)
 const REFRESH_MS = 30_000
 const RETRY_MS = 3_000 // until the first answer arrives (the room may still be connecting)
 const ROWS = 10
@@ -101,7 +103,9 @@ function buildPanel(anchor: Entity) {
   MeshRenderer.setPlane(e, [0, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0])
   // unlit: exactly the UI's colours whatever the lobby light (a lit + emissive material came out washed out);
   // the image's edges are hard, so an alpha cut-out is enough for its transparent corners
-  Material.setBasicMaterial(e, { texture: Material.Texture.Common({ src: PANEL }), alphaTest: 0.5 })
+  const skin = () => Material.setBasicMaterial(e, { texture: Material.Texture.Common({ src: panelSrc() }), alphaTest: 0.5 })
+  skin()
+  onLanguageChanged(skin) // the RANKING / LEADERBOARD title is part of the image
   return e
 }
 

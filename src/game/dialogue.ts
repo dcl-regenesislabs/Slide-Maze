@@ -2,8 +2,12 @@
 // decide when an NPC plays its talk animation. Kept in game/ (not hud/) so the game code never imports the HUD.
 
 import type { NpcProfile } from './npcData'
+import { Args, t } from '../i18n'
 
-export const dialogue: { open: boolean; npc: NpcProfile | null; pages: string[]; page: number; openedAt: number } = {
+/** One page of a conversation: a text key (src/i18n/*.ts) and its values, translated when drawn. */
+export type Page = { key: string; args?: Args }
+
+export const dialogue: { open: boolean; npc: NpcProfile | null; pages: Page[]; page: number; openedAt: number } = {
   open: false,
   npc: null,
   pages: [],
@@ -11,12 +15,18 @@ export const dialogue: { open: boolean; npc: NpcProfile | null; pages: string[];
   openedAt: 0
 }
 
-export function openDialogue(npc: NpcProfile, pages: string[]) {
+export function openDialogue(npc: NpcProfile, pages: Page[]) {
   dialogue.npc = npc
   dialogue.pages = pages
   dialogue.page = 0
   dialogue.open = true
   dialogue.openedAt = Date.now()
+}
+
+/** A page's text in the UI language ('' past the end). */
+export const pageText = (i: number): string => {
+  const p = dialogue.pages[i]
+  return p ? t(p.key, p.args) : ''
 }
 
 export const isLastPage = () => dialogue.page >= dialogue.pages.length - 1
