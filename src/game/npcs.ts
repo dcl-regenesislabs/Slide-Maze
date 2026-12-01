@@ -13,9 +13,12 @@ import { closeDialogue, dialogue, openDialogue } from './dialogue'
 import { leaderboard } from './session'
 import { NPC_PROFILES, NpcProfile } from './npcData'
 
-// The GLBs have no collider meshes, so clicks need an invisible box. It only answers the pointer: it never blocks walking.
+// The GLBs have no collider meshes: an invisible box answers the pointer (generous, easy to click) and a thin cylinder
+// blocks walking.
 const HIT_SIZE = Vector3.create(1.2, 2, 1.2)
 const HIT_CENTRE_Y = 1
+const BODY_RADIUS = 0.35 // metres: the solid part players bump into
+const BODY_HEIGHT = 1.8
 const CLICK_DIST = 8 // metres
 const WALK_AWAY_DIST = 11 // metres: walking this far from the NPC closes its dialogue
 const FADE = 0.25 // seconds to blend between idle and talk, both on the way in and on the way out
@@ -94,6 +97,16 @@ export function setupNpcs() {
     const hit = engine.addEntity()
     Transform.create(hit, { parent: npc.entity, position: Vector3.create(0, HIT_CENTRE_Y, 0), scale: HIT_SIZE })
     MeshCollider.setBox(hit, ColliderLayer.CL_POINTER)
+    // the body: a thin cylinder that blocks walking (round, so players slide past instead of catching on corners)
+    // sizes are in world metres: the NPC models are scaled up in the scene (x2.2 to x2.9), so undo that for the child
+    const k = Transform.get(npc.entity).scale
+    const body = engine.addEntity()
+    Transform.create(body, {
+      parent: npc.entity,
+      position: Vector3.create(0, BODY_HEIGHT / 2 / k.y, 0),
+      scale: Vector3.create((BODY_RADIUS * 2) / k.x, BODY_HEIGHT / k.y, (BODY_RADIUS * 2) / k.z)
+    })
+    MeshCollider.setCylinder(body, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
     pointerEventsSystem.onPointerDown(
       { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: `Talk to ${npc.profile.name}`, maxDistance: CLICK_DIST } },
       () => {
