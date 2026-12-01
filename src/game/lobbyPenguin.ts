@@ -39,10 +39,11 @@ type Bubble = keyof typeof BUBBLES
 const THINK_BUBBLES: Bubble[] = ['question', 'double', 'dots']
 const ANGRY_BUBBLES: Bubble[] = ['grawlix', 'shoo']
 
-// ---- Play area: the middle of the lobby ice, clear of the spawn (z 4-8), the Levels door (z 25.5) and the crystals ----
-const AREA = { x0: 55, x1: 73, z0: 10.5, z1: 20 }
+// ---- Play area: the middle of the lobby ice, clear of the spawn (z 4-8), the Levels door (z 25.5), the crystals and the
+// NPCs (Juno stands at 65.7, 19.4; Kade at 59, 3.8; Bram at 51.2, 16). The penguin walks up to 1.7 m outside it. ----
+const AREA = { x0: 55, x1: 73, z0: 10.5, z1: 16.5 }
 const FLOOR_Y = 0
-const START = Vector3.create(64, 0, 15.5)
+const START = Vector3.create(64, 0, 13.5)
 
 // ---- Sizes and speeds ----
 const CUBE_SIZE = 1.25 // metres
