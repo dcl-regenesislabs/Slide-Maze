@@ -1,7 +1,7 @@
 // Visual effects built from plain cubes and spheres (no particle systems): each effect is a small glowing primitive
 // that flies, spins, grows or shrinks and then removes itself. Everything is driven by one system.
 
-import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
+import { engine, Entity, Material, MaterialTransparencyMode, MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_SimulationSpace, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 
 interface Fx {
@@ -200,6 +200,65 @@ export function setupFx() {
 
 /** Drop every live effect (used when a level is rebuilt so nothing is left hanging in mid-air). */
 export function clearFx() {
+  iceSpray(null)
   for (const f of live) engine.removeEntity(f.e)
   live.length = 0
+}
+
+// ---------------------------------------------------------------- ice spray
+
+// A sliding block throws a fine spray of ice off both sides, like a skate's edge: two particle emitters (one per side),
+// shared by every block since only one slides at a time, moved along with it and switched off when it stops. Particles
+// stay where they were thrown (world space) and fall back onto the ice.
+const SPRAY_TEX = 'assets/images/iceChip.png'
+let spray: Entity[] = []
+
+function makeSpray(): Entity {
+  const e = engine.addEntity()
+  Transform.create(e)
+  ParticleSystem.create(e, {
+    active: false,
+    rate: 45,
+    maxParticles: 60,
+    lifetime: 0.55,
+    gravity: 1.2,
+    initialVelocitySpeed: { start: 2.2, end: 4.2 },
+    initialSize: { start: 0.07, end: 0.17 },
+    sizeOverTime: { start: 1, end: 0.35 },
+    colorOverTime: { start: Color4.create(0.92, 0.98, 1, 0.95), end: Color4.create(0.75, 0.93, 1, 0) },
+    texture: { src: SPRAY_TEX },
+    blendMode: PBParticleSystem_BlendMode.PSB_ALPHA,
+    billboard: true,
+    simulationSpace: PBParticleSystem_SimulationSpace.PSS_WORLD,
+    shape: ParticleSystem.Shape.Cone({ angle: 20, radius: 0.35 })
+  })
+  return e
+}
+
+/**
+ * Spray ice off the sides of a block sliding at `at` (its centre) in direction (dirX, dirZ), its bottom at `floorY`.
+ * `half` is half the block's width. Pass null to stop (the particles already out finish their flight).
+ */
+export function iceSpray(at: Vector3 | null, dirX = 0, dirZ = 1, floorY = 0, half = 1) {
+  if (at === null) {
+    for (const e of spray) {
+      const ps = ParticleSystem.getMutableOrNull(e)
+      if (ps && ps.active) ps.active = false
+    }
+    return
+  }
+  if (spray.length === 0) spray = [makeSpray(), makeSpray()]
+  spray.forEach((e, i) => {
+    const side = i === 0 ? 1 : -1
+    const sx = -dirZ * side
+    const sz = dirX * side
+    // from the bottom edge, a little behind the middle; thrown outwards, up, and back
+    const pos = Vector3.create(at.x + sx * (half - 0.05) - dirX * 0.4, floorY + 0.08, at.z + sz * (half - 0.05) - dirZ * 0.4)
+    const aim = Vector3.normalize(Vector3.create(sx - dirX * 0.45, 0.75, sz - dirZ * 0.45))
+    const t = Transform.getMutable(e)
+    t.position = pos
+    t.rotation = Quaternion.fromLookAt(Vector3.Zero(), aim)
+    const ps = ParticleSystem.getMutable(e)
+    if (!ps.active) ps.active = true
+  })
 }

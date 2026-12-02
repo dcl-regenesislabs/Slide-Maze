@@ -25,6 +25,7 @@ Cada sprite trae un margen transparente para la sombra sólida y el contorno:
 | `text/` | Título SELECT LEVEL, "1 / 2". |
 | `icons/` | 13 íconos con contorno + estrella llena/vacía (128 px). |
 | `fx/` | Destellos (sparkle) grande y chico. |
+| `i18n/es/`, `i18n/pt/` | Copias en español y portugués de los sprites con texto horneado (mismas rutas). Las genera `tools/i18n-sprites.py` a partir de los sprites en inglés; la UI las elige sola según el idioma (`localSprite()` en `src/i18n`). Si cambia un texto o un sprite, volver a correr el script. |
 | `_preview.png` | Mock con todo montado (referencia, no va al juego). |
 
 ## 9-slice (para estirar a cualquier tamaño en DCL)

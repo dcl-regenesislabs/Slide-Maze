@@ -25,3 +25,6 @@ assets/images/revamp/icons/icon_sound_on.png
 assets/images/revamp/icons/icon_sound_off.png
 assets/images/revamp/icons/icon_top_down.png
 assets/images/revamp/icons/icon_view_3d.png
+# localization generator and its intermediate catalogue (not loaded at runtime)
+*.py
+assets/images/revamp/i18n/sizes.json

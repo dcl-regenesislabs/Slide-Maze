@@ -17,6 +17,7 @@ import { LOBBY_CENTRE } from './lobby'
 import { progress, session } from './session'
 import { loadLevel } from './world'
 import { beginPortalTransition, portalTransition } from './portalTransition'
+import { onLanguageChanged, t } from '../i18n'
 
 const DOOR_MODEL = 'assets/models/ExitDoor.glb'
 /** Lilita One, the face the UI sprites are lettered in (Google Fonts, SIL OFL: assets/fonts/OFL.txt). */
@@ -34,6 +35,8 @@ const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Co
 /** Which doors work. The others are kept as scenery: shut, dark, blocking, and with no sign over them. */
 const ENABLED: Record<Role, boolean> = { levels: true, community: false, editor: false }
 const SIGNS: Record<Role, string> = { levels: 'Sign Levels', community: 'Sign Community Levels', editor: 'Sign Editor' }
+/** What each working door's sign says (a text key; the Hub's own text is replaced so it follows the UI language). */
+const SIGN_TEXT: Partial<Record<Role, string>> = { levels: 'lobby.signLevels' }
 
 interface LobbyDoor {
   role: Role
@@ -93,7 +96,7 @@ export function setupLobbyDoors() {
     if (!sign) continue
     if (!ENABLED[role]) engine.removeEntity(sign)
     // the signs are TextShapes placed in the Hub; give them the UI's lettering (sans-serif stays as the fallback)
-    else if (TextShape.has(sign)) styleSign(sign)
+    else if (TextShape.has(sign)) styleSign(sign, SIGN_TEXT[role])
   }
   for (const [role, entity] of findDoors()) {
     const t = Transform.get(entity)
@@ -143,8 +146,9 @@ export function setupLobbyDoors() {
  * TextShape's own outline did not show on the explorer, so the outline is built the way the UI does it: black copies of
  * the text nudged all around, just behind the letters (+Z is away from the reader).
  */
-function styleSign(sign: Entity) {
+function styleSign(sign: Entity, key?: string) {
   const text = TextShape.getMutable(sign)
+  if (key) text.text = t(key)
   text.fontSrc = UI_FONT
   text.fontSize = SIGN_FONT_SIZE
   text.outlineWidth = 0
@@ -153,11 +157,16 @@ function styleSign(sign: Entity) {
     [-o, 0], [o, 0], [0, -o], [0, o],
     [-o * 0.7, -o * 0.7], [o * 0.7, -o * 0.7], [-o * 0.7, o * 0.7], [o * 0.7, o * 0.7]
   ]
-  offsets.forEach(([x, y]) => {
+  const copies = offsets.map(([x, y]) => {
     const e = engine.addEntity()
     Transform.create(e, { parent: sign, position: Vector3.create(x, y, 0.02) })
     TextShape.create(e, { ...text, textColor: Color4.Black(), outlineWidth: 0 })
+    return e
   })
+  if (key)
+    onLanguageChanged(() => {
+      for (const e of [sign, ...copies]) TextShape.getMutable(e).text = t(key)
+    })
 }
 
 /** A door that is out of use: dark, held shut on the clip's first frame, with a solid gate in its doorway. */

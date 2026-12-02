@@ -20,6 +20,8 @@ interface SavedLevel {
 const KEY = 'levels'
 const PROGRESS_KEY = 'progress'
 const TUTORIAL_KEY = 'tutorialSeen' // '1' once the player has closed How to play
+const LANG_KEY = 'uiLanguage' // '0' / '1' / '2': the UI language picked on desktop (src/i18n LANGS order)
+const LANG_COUNT = 3
 
 type Progress = Record<string, { m: number; t: number; s?: number }> // s: best points (absent in records saved before scoring)
 
@@ -149,7 +151,13 @@ export function initServer() {
     const address = context.from
     const progress = withScores(await loadProgress(address))
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
-    room.send('tutorialState', { seen: !!(await Storage.player.get<string>(address, TUTORIAL_KEY)) }, { to: [address] })
+    const rawLang = await Storage.player.get<string>(address, LANG_KEY)
+    const savedLang = rawLang === null || rawLang === undefined || rawLang === '' ? -1 : Number(rawLang) // never picked: -1
+    room.send(
+      'tutorialState',
+      { seen: !!(await Storage.player.get<string>(address, TUTORIAL_KEY)), lang: Number.isInteger(savedLang) && savedLang >= 0 && savedLang < LANG_COUNT ? savedLang : -1 },
+      { to: [address] }
+    )
     const total = totalScore(progress)
     sendBoard(address, total > 0 ? await updateBoard(address, data.name, total) : await loadBoard())
   })
@@ -192,6 +200,12 @@ export function initServer() {
   room.onMessage('tutorialSeen', async (_data, context) => {
     if (!context) return
     if (!(await Storage.player.set(context.from, TUTORIAL_KEY, '1'))) console.log(`[SERVER] could not save the tutorial flag for ${context.from}`)
+  })
+
+  room.onMessage('setLanguage', async (data, context) => {
+    if (!context) return
+    if (!Number.isInteger(data.v) || data.v < 0 || data.v >= LANG_COUNT) return
+    if (!(await Storage.player.set(context.from, LANG_KEY, String(data.v)))) console.log(`[SERVER] could not save the language for ${context.from}`)
   })
 
   room.onMessage('requestLevels', async (_data, context) => {

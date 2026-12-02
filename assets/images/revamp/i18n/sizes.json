@@ -1,0 +1,434 @@
+{
+ "i18n/es/buttons_labeled/btn_close_hover.png": [
+  379,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_close_normal.png": [
+  379,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_close_pressed.png": [
+  379,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_my_levels_hover.png": [
+  423,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_my_levels_normal.png": [
+  424,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_my_levels_pressed.png": [
+  424,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_next_disabled.png": [
+  432,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_next_hover.png": [
+  434,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_next_normal.png": [
+  434,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_next_pressed.png": [
+  434,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_options_hover.png": [
+  441,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_options_normal.png": [
+  441,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_options_open_hover.png": [
+  441,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_options_open_normal.png": [
+  441,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_options_open_pressed.png": [
+  441,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_options_pressed.png": [
+  441,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_prev_disabled.png": [
+  416,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_prev_hover.png": [
+  417,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_prev_normal.png": [
+  417,
+  170
+ ],
+ "i18n/es/buttons_labeled/btn_prev_pressed.png": [
+  417,
+  170
+ ],
+ "i18n/es/hud/label_level.png": [
+  126,
+  66
+ ],
+ "i18n/es/hud/label_moves.png": [
+  182,
+  66
+ ],
+ "i18n/es/hud/label_time.png": [
+  159,
+  66
+ ],
+ "i18n/es/hud/prompt_e_push.png": [
+  392,
+  140
+ ],
+ "i18n/es/level_tiles/tag_new.png": [
+  127,
+  66
+ ],
+ "i18n/es/level_tiles/tag_play.png": [
+  142,
+  66
+ ],
+ "i18n/es/menu_labeled/menu_3d_view_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_3d_view_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_3d_view_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_hint_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_hint_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_hint_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_how_to_play_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_how_to_play_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_how_to_play_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_levels_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_levels_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_levels_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_lobby_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_lobby_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_lobby_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_restart_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_restart_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_restart_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_sounds_off_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_sounds_off_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_sounds_off_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_sounds_on_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_sounds_on_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_sounds_on_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_top_down_view_hover.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_top_down_view_normal.png": [
+  584,
+  164
+ ],
+ "i18n/es/menu_labeled/menu_top_down_view_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/es/text/title_select_level.png": [
+  685,
+  126
+ ],
+ "i18n/pt/buttons_labeled/btn_close_hover.png": [
+  380,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_close_normal.png": [
+  380,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_close_pressed.png": [
+  380,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_my_levels_hover.png": [
+  437,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_my_levels_normal.png": [
+  438,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_my_levels_pressed.png": [
+  438,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_next_disabled.png": [
+  406,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_next_hover.png": [
+  407,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_next_normal.png": [
+  407,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_next_pressed.png": [
+  407,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_options_hover.png": [
+  396,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_options_normal.png": [
+  396,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_options_open_hover.png": [
+  396,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_options_open_normal.png": [
+  396,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_options_open_pressed.png": [
+  396,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_options_pressed.png": [
+  396,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_prev_disabled.png": [
+  416,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_prev_hover.png": [
+  417,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_prev_normal.png": [
+  417,
+  170
+ ],
+ "i18n/pt/buttons_labeled/btn_prev_pressed.png": [
+  417,
+  170
+ ],
+ "i18n/pt/hud/label_level.png": [
+  126,
+  66
+ ],
+ "i18n/pt/hud/label_moves.png": [
+  184,
+  66
+ ],
+ "i18n/pt/hud/label_time.png": [
+  142,
+  66
+ ],
+ "i18n/pt/hud/prompt_e_push.png": [
+  423,
+  140
+ ],
+ "i18n/pt/level_tiles/tag_new.png": [
+  113,
+  66
+ ],
+ "i18n/pt/level_tiles/tag_play.png": [
+  134,
+  66
+ ],
+ "i18n/pt/menu_labeled/menu_3d_view_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_3d_view_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_3d_view_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_hint_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_hint_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_hint_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_how_to_play_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_how_to_play_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_how_to_play_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_levels_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_levels_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_levels_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_lobby_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_lobby_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_lobby_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_restart_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_restart_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_restart_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_sounds_off_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_sounds_off_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_sounds_off_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_sounds_on_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_sounds_on_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_sounds_on_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_top_down_view_hover.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_top_down_view_normal.png": [
+  584,
+  164
+ ],
+ "i18n/pt/menu_labeled/menu_top_down_view_pressed.png": [
+  584,
+  164
+ ],
+ "i18n/pt/text/title_select_level.png": [
+  855,
+  126
+ ]
+}

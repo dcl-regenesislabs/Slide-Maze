@@ -3,6 +3,7 @@ import { FS, OutlineLabel, PAL, S } from './theme'
 import { Img } from './sprites'
 import { mobile } from './platform'
 import { pushPrompt } from '../game/world'
+import { t } from '../i18n'
 import { coachWantsPush, talk } from '../game/intro'
 
 // Shown at the bottom of the screen while the avatar stands against a block it can push.
@@ -21,7 +22,7 @@ export const PushPrompt = () => {
   const coach = coachWantsPush() && talk.open
   const k = coach ? 1 + 0.08 * (0.5 - 0.5 * Math.cos((Date.now() / 1000) * Math.PI * 2 * 1.3)) : 1
   const h = Math.round(S(56) * k)
-  const bottom = coach ? S(mobile() ? 112 : 196) : S(mobile() ? 150 : 110)
+  const bottom = coach ? S(mobile() ? 170 : 214) : S(mobile() ? 150 : 110) // the coach's panel (hud/npcDialog.tsx) tops out near S(198), x0.78 on a phone
   return (
     <UiEntity
       uiTransform={{
@@ -36,7 +37,7 @@ export const PushPrompt = () => {
       {mobile() ? (
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
           <Img file="tutorial/block.png" h={Math.round(S(46) * k)} margin={{ right: S(10) }} />
-          <OutlineLabel value="Tap to push" fontSize={Math.round(FS(26) * k)} color={PAL.amber} width={Math.round(S(170) * k)} height={Math.round(S(46) * k)} align="middle-left" />
+          <OutlineLabel value={t('push.tap')} fontSize={Math.round(FS(26) * k)} color={PAL.amber} width={Math.round(S(170) * k)} height={Math.round(S(46) * k)} align="middle-left" />
         </UiEntity>
       ) : (
         <Img file="hud/prompt_e_push.png" h={h} />

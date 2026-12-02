@@ -3,6 +3,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
 import { Digits, Img, REV, Sparkles } from './sprites'
 import { mobile } from './platform'
+import { t as tr } from '../i18n' // `t` is the animation clock here
 
 // "How to play", opened from the Options menu (a first visit gets Juno's welcome and the level 1 cinematic instead, see game/intro.ts).
 // Explains the goal next to a small looping animation of a block sliding across the ice onto its plate, with a one-move
@@ -137,13 +138,13 @@ export const WelcomePanel = () => {
           </UiEntity>
         </UiEntity>
         <UiEntity uiTransform={{ width: textW, flexDirection: 'column', alignItems: 'flex-start', pointerFilter: 'none' }}>
-          <OutlineLabel value="HOW TO PLAY" fontSize={F(34)} color={PAL.amber} width={textW} height={U(50)} align="middle-left" />
+          <OutlineLabel value={tr('welcome.title')} fontSize={F(34)} color={PAL.amber} width={textW} height={U(50)} align="middle-left" />
           <UiEntity uiTransform={{ height: U(8), pointerFilter: 'none' }} />
-          <Line width={textW} text={mobile() ? 'Stand by the <b>orange block</b> and tap the <b>block button</b>.' : 'Stand by the <b>orange block</b> and press <b>E</b> to push it.'} />
-          <Line width={textW} text="On the ice it keeps sliding until it hits something." />
-          <Line width={textW} text="Get it onto the <b>glowing plate</b> in as <b>few moves</b> as you can!" />
+          <Line width={textW} text={mobile() ? tr('welcome.push.mobile') : tr('welcome.push')} />
+          <Line width={textW} text={tr('welcome.slide')} />
+          <Line width={textW} text={tr('welcome.goal')} />
           <UiEntity uiTransform={{ width: textW, justifyContent: 'center', margin: { top: U(10) }, pointerFilter: 'none' }}>
-            <PillButton id="welcome-close" label="Close" danger width={U(120)} height={U(44)} onClick={closeWelcome} />
+            <PillButton id="welcome-close" label={tr('common.close')} danger width={U(120)} height={U(44)} onClick={closeWelcome} />
           </UiEntity>
         </UiEntity>
       </Card>

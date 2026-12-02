@@ -2,8 +2,9 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
 import { mobile } from './platform'
-import { advanceDialogue, dialogue, isLastPage } from '../game/dialogue'
+import { pageText, advanceDialogue, dialogue, isLastPage } from '../game/dialogue'
 import type { NpcProfile } from '../game/npcData'
+import { t } from '../i18n'
 
 // NPC dialogue: a bubble at the bottom of the screen with the character's face on the left, the name and title above the
 // text, page dots and a Next / Close button. Same idea as the Marsh Colony caretaker bubble, built from this HUD's own
@@ -11,13 +12,13 @@ import type { NpcProfile } from '../game/npcData'
 
 // On a phone the panel is drawn smaller, so it clears the native touch buttons at the screen edges (same as welcome.tsx).
 const PHONE_SCALE = 0.78
-const U = (n: number) => Math.round(S(n) * (mobile() ? PHONE_SCALE : 1))
-const F = (n: number) => Math.round(FS(n) * (mobile() ? PHONE_SCALE : 1))
+export const U = (n: number) => Math.round(S(n) * (mobile() ? PHONE_SCALE : 1))
+export const F = (n: number) => Math.round(FS(n) * (mobile() ? PHONE_SCALE : 1))
 
 const hex = (h: string) =>
   Color4.create(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255, 1)
 
-const Portrait = (props: { npc: NpcProfile; size: number }) => {
+export const Portrait = (props: { npc: NpcProfile; size: number }) => {
   const { npc, size } = props
   const frame = U(4)
   return (
@@ -72,10 +73,10 @@ export const DialoguePanel = () => {
         <UiEntity uiTransform={{ width: textW, height: portrait, margin: { left: gap }, flexDirection: 'column', alignItems: 'flex-start', pointerFilter: 'none' }}>
           <UiEntity uiTransform={{ width: textW, height: nameH, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
             <OutlineLabel value={npc.name} fontSize={F(28)} color={PAL.amber} width={U(170)} height={nameH} align="middle-left" />
-            <Label value={npc.title} fontSize={F(16)} font="sans-serif" color={PAL.dim} textAlign="middle-left" uiTransform={{ height: nameH, margin: { left: U(8) } }} />
+            <Label value={t(npc.title)} fontSize={F(16)} font="sans-serif" color={PAL.dim} textAlign="middle-left" uiTransform={{ height: nameH, margin: { left: U(8) } }} />
           </UiEntity>
           <Label
-            value={dialogue.pages[dialogue.page] ?? ''}
+            value={pageText(dialogue.page)}
             fontSize={F(19)}
             font="sans-serif"
             color={PAL.text}
@@ -93,7 +94,7 @@ export const DialoguePanel = () => {
                 />
               ))}
             </UiEntity>
-            <PillButton id="dialogue-next" label={last ? 'Close' : 'Next >'} danger={last} width={U(120)} height={rowH} onClick={advanceDialogue} />
+            <PillButton id="dialogue-next" label={last ? t('common.close') : t('common.next')} danger={last} width={U(120)} height={rowH} onClick={advanceDialogue} />
           </UiEntity>
         </UiEntity>
       </Card>
