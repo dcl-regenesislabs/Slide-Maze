@@ -30,6 +30,8 @@ const WALL_HEIGHT = 3.6 // the exit door annex's side walls
 const STEP_HEIGHT = 0.2 // a '#' tile is a ledge this far above the ice: low enough to jump onto easily
 const SLIDE_SPEED = 18 // m/s while a block slides
 const PUSH_REACH = 0.75 // how far past the block face the avatar may be and still count as touching it
+/** Extra reach on top of PUSH_REACH: the level 1 coach (intro.ts) lets a push start from anywhere on its puddle. */
+export const pushAssist = { reach: 0 }
 const PUSH_WINDUP = 0.35 // seconds from pressing E (against the face) to the block starting to slide, while the push emote plays
 const PUSH_COOLDOWN = 0.25 // pause after a slide ends before the next push can start
 const FALL_RESET_DELAY = 0.7
@@ -1632,7 +1634,7 @@ function contactDir(i: number, p: Vector3): Dir | null {
   const alongX = Math.abs(dx) > Math.abs(dz)
   const along = alongX ? Math.abs(dx) : Math.abs(dz)
   const across = alongX ? Math.abs(dz) : Math.abs(dx)
-  if (along > BLOCK_SIZE / 2 + PUSH_REACH || across > BLOCK_SIZE / 2 + 0.1) return null
+  if (along > BLOCK_SIZE / 2 + PUSH_REACH + pushAssist.reach || across > BLOCK_SIZE / 2 + 0.1) return null
   if (Math.abs(p.y - (FLOOR_TOP + 0.1)) > 1.5) return null // jumping/falling past the block is not a push
   // direction from avatar to block, in grid terms (north = -row = +z)
   return alongX ? (dx > 0 ? 'E' : 'W') : dz > 0 ? 'N' : 'S'

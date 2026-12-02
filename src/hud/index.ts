@@ -56,7 +56,7 @@ export function setupHud() {
   let pushShown: boolean | null = null
   const eraserIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/icon-eraser.png' } } }
   const pushIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/revamp/tutorial/block_button.png' } } } // tight square crop, so the cube fills the button
-  // A player's first visit gets Frost's welcome and the level 1 cinematic (game/intro.ts decides when). The animated How to
+  // A player's first visit gets Juno's welcome and the level 1 cinematic (game/intro.ts decides when). The animated How to
   // play panel stays in the Options menu.
   let wasInLobby = session.inLobby
   engine.addSystem(() => {
@@ -76,7 +76,7 @@ export function setupHud() {
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
     const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
-    // world.ts: E does not push under a panel, nor in the moment after Frost's dialog closes (that E only closed it)
+    // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
     session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 
     // --- phone touch controls ---

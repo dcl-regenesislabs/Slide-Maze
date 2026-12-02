@@ -2,11 +2,12 @@ import ReactEcs, { ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { loading, LOADING_FADE_MS } from '../game/intro'
-import { FS, OutlineLabel, PAL, S } from './theme'
+import { S } from './theme'
+import { REV } from './sprites'
 
 // The loading screen shown until the server answers (game/intro.ts owns `loading`): black, with a row of ice cubes that
 // hop one after another, squash when they land and cast a little shadow, over "Loading the ice...". It fades out once the
-// server has answered, and then Frost greets the player.
+// server has answered, and then Juno greets the player.
 //
 // Its own renderer over the WHOLE screen (screenInset 'none'), above the HUD and below the portal fade.
 
@@ -68,8 +69,12 @@ const LoadingOverlay = () => {
           )
         })}
       </UiEntity>
-      <UiEntity uiTransform={{ width: S(360), height: S(36), margin: { top: S(26) }, pointerFilter: 'none' }}>
-        <OutlineLabel value={`Loading the ice${dots}`} fontSize={FS(22)} color={PAL.dim} width="100%" height={S(36)} />
+      <UiEntity uiTransform={{ width: S(300), height: S(56), margin: { top: S(22) }, pointerFilter: 'none' }}>
+        {/* Lilita One, the UI's lettering, baked into sprites (Labels only have the system fonts): one per dot count */}
+        <UiEntity
+          uiTransform={{ width: S(300), height: S(56), pointerFilter: 'none' }}
+          uiBackground={{ texture: { src: `${REV}labels/loading_ice_${n}.png` }, textureMode: 'stretch' }}
+        />
       </UiEntity>
     </UiEntity>
   )

@@ -3,6 +3,7 @@ import { FS, OutlineLabel, PAL, S } from './theme'
 import { Img } from './sprites'
 import { mobile } from './platform'
 import { pushPrompt } from '../game/world'
+import { coachWantsPush, talk } from '../game/intro'
 
 // Shown at the bottom of the screen while the avatar stands against a block it can push.
 // Desktop: one baked "[E] to push" pill (hud/prompt_e_push.png).
@@ -16,12 +17,16 @@ export const PushPrompt = () => {
   // hidden while a push is winding up, sliding or cooling down (the button stays, see hud/index.ts)
   if (pushPrompt.block < 0 || pushPrompt.busy) return null
   if (mobile() && phoneHint.done) return null
-  const h = S(56)
+  // during the level 1 coach it gently grows and shrinks to catch the eye, and sits above the coaching line (hud/npcDialog.tsx)
+  const coach = coachWantsPush() && talk.open
+  const k = coach ? 1 + 0.08 * (0.5 - 0.5 * Math.cos((Date.now() / 1000) * Math.PI * 2 * 1.3)) : 1
+  const h = Math.round(S(56) * k)
+  const bottom = coach ? S(mobile() ? 112 : 196) : S(mobile() ? 150 : 110)
   return (
     <UiEntity
       uiTransform={{
         positionType: 'absolute',
-        position: { bottom: S(mobile() ? 150 : 110), left: 0 },
+        position: { bottom, left: 0 },
         width: '100%',
         flexDirection: 'row',
         justifyContent: 'center',
@@ -30,8 +35,8 @@ export const PushPrompt = () => {
     >
       {mobile() ? (
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          <Img file="tutorial/block.png" h={S(46)} margin={{ right: S(10) }} />
-          <OutlineLabel value="Tap to push" fontSize={FS(26)} color={PAL.amber} width={S(170)} height={S(46)} align="middle-left" />
+          <Img file="tutorial/block.png" h={Math.round(S(46) * k)} margin={{ right: S(10) }} />
+          <OutlineLabel value="Tap to push" fontSize={Math.round(FS(26) * k)} color={PAL.amber} width={Math.round(S(170) * k)} height={Math.round(S(46) * k)} align="middle-left" />
         </UiEntity>
       ) : (
         <Img file="hud/prompt_e_push.png" h={h} />

@@ -4,7 +4,7 @@ import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
 import { Digits, Img, REV, Sparkles } from './sprites'
 import { mobile } from './platform'
 
-// "How to play", opened from the Options menu (a first visit gets Frost's welcome and the level 1 cinematic instead, see game/intro.ts).
+// "How to play", opened from the Options menu (a first visit gets Juno's welcome and the level 1 cinematic instead, see game/intro.ts).
 // Explains the goal next to a small looping animation of a block sliding across the ice onto its plate, with a one-move
 // counter.
 

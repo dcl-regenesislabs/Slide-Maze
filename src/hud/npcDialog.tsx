@@ -1,15 +1,16 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { currentLine, nextLine, NPC_NAME, talk } from '../game/intro'
-import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
+import { Card, FS, INK, PAL, PillButton, S } from './theme'
+import { REV } from './sprites'
 import { mobile } from './platform'
 
-// Frost's dialog box (game/intro.ts writes `talk`): his name, the current line and Next (or E). The tutorial is short and
+// Juno's tutorial box (game/intro.ts writes `talk`): her name, the current line and Next (or E). The tutorial is short and
 // has no Skip. A coaching line that waits for the player to act has no Next and a shorter box. Sits at the bottom centre,
 // clear of the top bar and the Options button.
 //
 // Each change of line plays a switch like an old TV: the box folds shut from top and bottom into a thin glowing line
 // across the middle, the line holds for a beat, and the next box opens out of it. The text fades out before the fold and
-// back in once the box is nearly open. The first line opens out of the line, and the box folds away when Frost is done.
+// back in once the box is nearly open. The first line opens out of the line, and the box folds away when Juno is done.
 //
 // S() draws everything 1.5x on a phone for thumb-sized targets; this box would then cover half the screen, so the phone
 // numbers below are its own, compact sizes (in S units).
@@ -40,7 +41,7 @@ const easeIn = (p: number) => p * p * p
 const easeOut = (p: number) => 1 - Math.pow(1 - p, 3)
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
-/** Always mounted (so it can fold away after the last line); `visible` is whether Frost's dialog may show now. */
+/** Always mounted (so it can fold away after the last line); `visible` is whether Juno's dialog may show now. */
 export const NpcDialog = (props: { visible: boolean }) => {
   const line = props.visible ? currentLine() : null
   const last = talk.index >= talk.lines.length - 1
@@ -66,10 +67,15 @@ const Box = (props: { shown: Shown; k: number; text: number; live: boolean; seam
   const phone = mobile()
   const withNext = props.shown.withNext
   const w = S(phone ? 560 : 760)
-  const h = S(phone ? (withNext ? 104 : 80) : withNext ? 172 : 128)
+  const h = S(phone ? (withNext ? 116 : 92) : withNext ? 184 : 140)
   const pad = S(phone ? 10 : 16)
   const btnH = S(phone ? 30 : 38)
   const seamH = Math.max(3, S(4))
+  // name tag (name_<npc>.png is 239x133, Lilita One baked with its outline)
+  const tagH = S(phone ? 24 : 36)
+  const nameH = Math.round(tagH * 0.95)
+  const nameW = Math.round(nameH * (239 / 133))
+  const tagW = nameW + S(phone ? 16 : 24)
   return (
     <UiEntity
       uiTransform={{ positionType: 'absolute', position: { bottom: S(phone ? 10 : 40), left: 0 }, width: '100%', height: h, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
@@ -84,7 +90,13 @@ const Box = (props: { shown: Shown; k: number; text: number; live: boolean; seam
         <Card width={w} height={Math.max(seamH * 3, Math.round(h * props.k))} rim={PAL.amber} dir="column" align="flex-start" justify="flex-start" pad={pad} block>
           {props.text > 0 && (
             <UiEntity uiTransform={{ width: '100%', height: '100%', flexDirection: 'column', opacity: props.text, pointerFilter: 'none' }}>
-              <OutlineLabel value={NPC_NAME} fontSize={FS(phone ? 14 : 20)} color={PAL.amber} width="100%" height={S(phone ? 18 : 28)} align="middle-left" />
+              {/* the name tag: a small panel of its own in the box's corner, the name in the UI's lettering */}
+              <UiEntity
+                uiTransform={{ width: tagW, height: tagH, flexShrink: 0, borderRadius: Math.round(tagH * 0.3), borderWidth: Math.max(2, S(2)), borderColor: PAL.amber, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
+                uiBackground={{ color: INK }}
+              >
+                <UiEntity uiTransform={{ width: nameW, height: nameH, margin: { top: Math.round(nameH * 0.12) }, pointerFilter: 'none' }} uiBackground={{ texture: { src: `${REV}labels/name_${NPC_NAME.toLowerCase()}.png` }, textureMode: 'stretch' }} />
+              </UiEntity>
               <Label
                 value={props.shown.line}
                 fontSize={FS(phone ? 13 : 18)}
@@ -92,7 +104,7 @@ const Box = (props: { shown: Shown; k: number; text: number; live: boolean; seam
                 font="sans-serif"
                 textAlign="top-left"
                 textWrap="wrap"
-                uiTransform={{ width: '100%', flexGrow: 1, flexShrink: 1, margin: { top: S(phone ? 2 : 6) }, pointerFilter: 'none' }}
+                uiTransform={{ width: '100%', flexGrow: 1, flexShrink: 1, margin: { top: S(phone ? 3 : 6) }, pointerFilter: 'none' }}
               />
               {withNext && (
                 <UiEntity uiTransform={{ width: '100%', height: btnH, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', pointerFilter: 'none' }}>

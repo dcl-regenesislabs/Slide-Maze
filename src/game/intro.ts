@@ -1,63 +1,43 @@
-// The welcome and the level 1 intro (they replace the old guided tutorial: rings, arrows and the instruction strip).
+// The first visit: a loading screen, Juno's welcome, the level 1 cinematic and the guided level 1.
 //
-// - Frost, an avatar NPC in the lobby, greets a first-time player ("Welcome to Slide Maze!") and sends them to the LEVELS
-//   door. On later visits clicking Frost gives a short line.
+// - Until the server answers, a black loading screen (hud/loadingOverlay.tsx) holds the avatar still.
+// - Then Juno (the expedition explorer standing in the lobby, see npcs.ts / npcData.ts) welcomes a first-time player in a
+//   camera close-up and sends them to the LEVELS door. On later visits she is just the lobby NPC: "Talk to Juno" opens her
+//   own dialogue (hud/dialogue.tsx), which doubles as a short how-to-play.
 // - The first time level 1 loads, a short cinematic flies the camera over the maze (overview, the block, the plate, the
-//   exit) while Frost explains the goal, then hands the camera back to the player.
-// - Then Frost coaches level 1 step by step, and each step waits for the player to do it: walk to the glowing ring and
-//   push the block ("Very good!"), a camera pan up to the top-down view and back (it is in Options), push it again onto
-//   the plate (the ring follows the solver, so an unplanned push just gets a new ring), then walk out through the door.
-//   Markers: game/coachMarkers.ts. There is no Skip: the tutorial is short and every new player goes through it.
+//   exit) while Juno explains the goal, then hands the camera back to the player.
+// - Then Juno coaches level 1 step by step, and each step waits for the player to do it: walk up against the block where
+//   the glowing spot is and push it ("Very good!"), a camera pan up to the top-down view and back (it is in Options), push
+//   it again onto the plate (the spot follows the solver, so an unplanned push just gets a new spot), then walk out through
+//   the door. Markers: game/coachMarkers.ts. There is no Skip: the tutorial is short and every new player goes through it.
 //
 // All of it runs once per player: the server's tutorial flag (levelStore.ts) is set when level 1 is finished with the
-// coach.
-// Frost stands at NPC_POS unless the scene has an entity named 'NPC Frost' (placed in the Creator Hub): then there.
-// The dialog box is hud/npcDialog.tsx; it only reads `talk` and calls nextLine.
+// coach. The dialog box is hud/npcDialog.tsx; it only reads `talk` and calls nextLine.
 
-import {
-  AvatarShape,
-  ColliderLayer,
-  engine,
-  Entity,
-  InputAction,
-  InputModifier,
-  inputSystem,
-  MainCamera,
-  MeshCollider,
-  PointerEventType,
-  pointerEventsSystem,
-  Transform,
-  VirtualCamera
-} from '@dcl/sdk/ecs'
+import { engine, Entity, InputAction, InputModifier, inputSystem, MainCamera, PointerEventType, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { markTutorialSeen, tutorial } from './levelStore'
-import { LOBBY_SPAWN } from './lobby'
 import { portalTransition } from './portalTransition'
 import { editor, session } from './session'
-import { avatarTile, levelGen, levelGeometry, planNextPush, playView, PushPlan, topDownView, tutorialPoints } from './world'
-import { levelsDoorPosition } from './lobbyDoors'
+import { levelGen, pushAssist, pushPrompt, levelGeometry, planNextPush, playView, PushPlan, topDownView, tutorialPoints } from './world'
+import { NPC_PROFILES } from './npcData'
+import { npcGate, pokeNpcTalk } from './dialogue'
 import { hideMarkers, placeArrow, placeRing } from './coachMarkers'
 import { mobile } from '../hud/platform'
+import { holdLevelsDoorOpen, levelsDoorFrame } from './lobbyDoors'
 
 /** Testing: greet and play the cinematic on every visit, even for a player the server says has seen them. Keep false when shipping. */
-export const INTRO_EVERY_VISIT = true
+export const INTRO_EVERY_VISIT = false
 
-export const NPC_NAME = 'Frost'
-const NPC_ENTITY_NAME = 'NPC Frost'
-/** Where Frost stands if the scene has no 'NPC Frost' entity: a few steps in front of the spawn, off the walking line. */
-const NPC_POS = Vector3.create(LOBBY_SPAWN.x + 3, 0, LOBBY_SPAWN.z + 3.5)
-const GREET_DIST = 9 // metres: a first-time player this close to Frost gets the welcome
-const TALK_DIST = 8 // metres: how far the "Talk" click reaches
+const JUNO = NPC_PROFILES.find((p) => p.id === 'juno')
+export const NPC_NAME = JUNO?.name ?? 'Juno'
 const DECIDE_FALLBACK_MS = 10000 // the server has not said whether this player has seen the intro: treat them as new
 
-const WEAR = (n: string) => `urn:decentraland:off-chain:base-avatars:${n}`
-
 const GREETING = [
-  'Welcome to Slide Maze!',
-  "I'm Frost. I look after these icy mazes, and out here everything slides.",
-  'Walk through the LEVELS door and I will show you how it works.'
+  "Hey, you made it! I'm Juno. Our expedition came down into this frozen cave, and down here everything slides.",
+  "The cave is full of icy mazes. I'll show you how they work.",
+  "I'll open the LEVELS door for you. Meet me inside!"
 ]
-const GREETING_AGAIN = ['Welcome back! The LEVELS door takes you to your next maze.']
 
 const pushHow = () => (mobile() ? 'tap the cube button' : 'press E')
 
@@ -108,8 +88,10 @@ export function nextLine() {
   }
   if (talk.index >= talk.lines.length - 1) {
     const wasCinematic = talk.cinematic
+    const wasGreeting = !wasCinematic && greetCam !== null
     closeTalk()
     if (wasCinematic) endCinematic()
+    else if (wasGreeting && !startSendOff()) unframeNpc()
     return
   }
   talk.index++
@@ -125,62 +107,40 @@ function abortCinematic() {
   if (cams.length) releaseCamera()
 }
 
-// ---------------------------------------------------------------- Frost
+// ---------------------------------------------------------------- Juno
 
-let npc: Entity | null = null
-let waveCount = 0
-
-function spawnNpc() {
-  const placed = engine.getEntityOrNullByName(NPC_ENTITY_NAME)
-  const where = placed && Transform.has(placed) ? Transform.get(placed) : null
-  npc = engine.addEntity()
-  Transform.create(npc, {
-    position: where ? where.position : NPC_POS,
-    // facing the spawn point
-    rotation: where ? where.rotation : Quaternion.fromLookAt(NPC_POS, Vector3.create(LOBBY_SPAWN.x, 0, LOBBY_SPAWN.z))
-  })
-  if (placed) engine.removeEntity(placed) // the Hub entity is only a marker
-  AvatarShape.create(npc, {
-    id: 'frost-0001', // the Explorer shows the last 4 characters after the name
-    name: NPC_NAME,
-    bodyShape: WEAR('BaseMale'),
-    wearables: [
-      WEAR('eyebrows_02'),
-      WEAR('mouth_01'),
-      WEAR('eyes_03'),
-      WEAR('curly_hair'),
-      WEAR('elegant_sweater'),
-      WEAR('cargo_pants'),
-      WEAR('sport_shoes')
-    ],
-    hairColor: { r: 0.92, g: 0.95, b: 1 }, // frosty white
-    skinColor: { r: 0.94, g: 0.82, b: 0.7 },
-    emotes: []
-  })
-  // AvatarShape has no collider of its own: an invisible box catches the "Talk" click
-  const hit = engine.addEntity()
-  Transform.create(hit, { parent: npc, position: Vector3.create(0, 1, 0), scale: Vector3.create(0.9, 2, 0.9) })
-  MeshCollider.setBox(hit, ColliderLayer.CL_POINTER)
-  pointerEventsSystem.onPointerDown(
-    { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: 'Talk', maxDistance: TALK_DIST } },
-    () => {
-      if (talk.open || !session.inLobby) return
-      greet(GREETING_AGAIN)
-    }
-  )
+/** Juno's entity, placed in the Creator Hub (found by name like npcs.ts does), or null until the scene has it. */
+function juno(): Entity | null {
+  if (JUNO === undefined) return null
+  const e = engine.getEntityOrNullByName(JUNO.entityName)
+  return e !== null && Transform.has(e) ? e : null
 }
 
-// The first-visit welcome is framed: the camera cuts to a close-up of Frost while he talks, and comes back to the player
+/** Where an entity stands in the scene, through its parents (Juno sits in the Hub's "NPCs" group). */
+function worldPosition(e: Entity): Vector3 {
+  let pos = Transform.get(e).position
+  let parent = Transform.get(e).parent
+  for (let depth = 0; depth < 8 && parent !== undefined && parent !== engine.RootEntity && Transform.has(parent); depth++) {
+    const t = Transform.get(parent)
+    const scaled = Vector3.create(pos.x * t.scale.x, pos.y * t.scale.y, pos.z * t.scale.z)
+    pos = Vector3.add(Vector3.rotate(scaled, t.rotation), t.position)
+    parent = t.parent
+  }
+  return pos
+}
+
+// The first-visit welcome is framed: the camera cuts to a close-up of Juno while she talks, and comes back to the player
 // when the dialog closes.
 const GREET_CAM_BLEND_S = 0.7
 let greetCam: Entity | null = null
 
-function frameFrost() {
+function frameNpc() {
+  const npc = juno()
   if (npc === null) return
   const me = Transform.getOrNull(engine.PlayerEntity)
-  const at = Transform.get(npc).position
+  const at = worldPosition(npc)
   const head = Vector3.create(at.x, at.y + 1.55, at.z)
-  // from Frost towards the player, a little to the side, at eye height
+  // from Juno towards the player, a little to the side, at eye height
   let dx = me ? me.position.x - at.x : 0
   let dz = me ? me.position.z - at.z : -1
   const d = Math.hypot(dx, dz) || 1
@@ -194,7 +154,7 @@ function frameFrost() {
   freeze()
 }
 
-function unframeFrost() {
+function unframeNpc() {
   if (greetCam === null) return
   const main = MainCamera.getMutableOrNull(engine.CameraEntity)
   if (main && main.virtualCameraEntity === greetCam) main.virtualCameraEntity = undefined
@@ -207,17 +167,228 @@ function unframeFrost() {
 
 const removeLater: { e: Entity; at: number }[] = []
 
-function greet(lines: string[], framed = false) {
-  if (npc === null) return
-  // turn to the player and wave
-  const me = Transform.getOrNull(engine.PlayerEntity)
-  const tr = Transform.getMutable(npc)
-  if (me) tr.rotation = Quaternion.fromLookAt(tr.position, Vector3.create(me.position.x, tr.position.y, me.position.z))
-  const a = AvatarShape.getMutable(npc)
-  a.expressionTriggerId = 'wave'
-  a.expressionTriggerTimestamp = waveCount++
+function greet(lines: string[]) {
+  if (juno() === null) return
   openTalk(lines, false)
-  if (framed) frameFrost()
+  frameNpc()
+}
+
+// ---------------------------------------------------------------- the send-off: Juno skates to the LEVELS door
+
+// After her last welcome line Juno skates across the ice to the LEVELS door (no walk clip: on ice she slides), the camera
+// following her; the door's runes light up and it swings open, she glides through and is gone ("Meet me inside!"), and the
+// camera comes back to the player. The door is held open until the player goes through. She is back at her spot the next
+// time the player is in the lobby.
+
+const SKATE_SPEED = 4 // metres per second at full glide
+const TURN_S = 0.45 // turning on the spot to face where she goes
+const DOOR_GAP = 2.6 // metres in front of the door where she stops while it opens
+const DOOR_WAIT_S = 2.2 // the runes (0.6 s) and the doors (1 s), and a beat
+const INTO_S = 1.1 // gliding through the doorway
+const FADE_S = 0.35 // shrinking away once inside
+const LEAN = 0.12 // radians she leans into the glide
+
+interface SendOff {
+  e: Entity
+  local: { position: Vector3; rotation: Quaternion; scale: Vector3 } // her Hub placement, restored later
+  parent: { pos: Vector3; rot: Quaternion; scale: Vector3 } // her parents' combined transform (world = parent ∘ local)
+  start: Vector3 // world
+  stop: Vector3 // in front of the door
+  inside: Vector3 // past the doors
+  skateS: number
+  t: number
+  phase: 'turn' | 'skate' | 'door' | 'into' | 'fade' | 'hold' | 'back'
+  follow: Entity // camera that keeps her in frame
+  doorCam: Entity
+  from: Quaternion // world facing at the start of a turn
+}
+
+let sendOff: SendOff | null = null
+let junoAway: { e: Entity; local: SendOff['local'] } | null = null
+
+/** The combined transform of an entity's parents (Juno sits in the Hub's "NPCs" group). */
+function parentFrame(e: Entity): SendOff['parent'] {
+  let pos = Vector3.Zero()
+  let rot = Quaternion.Identity()
+  let scale = Vector3.One()
+  let parent = Transform.get(e).parent
+  for (let depth = 0; depth < 8 && parent !== undefined && parent !== engine.RootEntity && Transform.has(parent); depth++) {
+    const t = Transform.get(parent)
+    // world = t ∘ acc
+    pos = Vector3.add(Vector3.rotate(Vector3.create(pos.x * t.scale.x, pos.y * t.scale.y, pos.z * t.scale.z), t.rotation), t.position)
+    rot = Quaternion.multiply(t.rotation, rot)
+    scale = Vector3.create(scale.x * t.scale.x, scale.y * t.scale.y, scale.z * t.scale.z)
+    parent = t.parent
+  }
+  return { pos, rot, scale }
+}
+
+/** Put her at a world position and facing (through her parents). */
+function placeJuno(s: SendOff, world: Vector3, facing: Quaternion, shrink = 1) {
+  const inv = Quaternion.create(-s.parent.rot.x, -s.parent.rot.y, -s.parent.rot.z, s.parent.rot.w)
+  const d = Vector3.rotate(Vector3.subtract(world, s.parent.pos), inv)
+  const t = Transform.getMutable(s.e)
+  t.position = Vector3.create(d.x / s.parent.scale.x, d.y / s.parent.scale.y, d.z / s.parent.scale.z)
+  t.rotation = Quaternion.multiply(inv, facing)
+  t.scale = Vector3.scale(s.local.scale, shrink)
+}
+
+const flatTo = (a: Vector3, b: Vector3) => Vector3.normalize(Vector3.create(b.x - a.x, 0, b.z - a.z))
+const faceDir = (dir: Vector3) => Quaternion.fromLookAt(Vector3.Zero(), dir) // the model looks along +Z
+const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
+
+function startSendOff(): boolean {
+  const e = juno()
+  const door = levelsDoorFrame()
+  const me = Transform.getOrNull(engine.PlayerEntity)
+  if (e === null || door === null || me === null) return false
+  const t = Transform.get(e)
+  const start = worldPosition(e)
+  const y = start.y
+  const stop = Vector3.create(door.pos.x + door.inward.x * DOOR_GAP, y, door.pos.z + door.inward.z * DOOR_GAP)
+  const inside = Vector3.create(door.pos.x - door.inward.x * 1.6, y, door.pos.z - door.inward.z * 1.6)
+  const dist = Vector3.distance(start, stop)
+
+  // the follow shot: off to the side of her path (the player's side), far enough to see the whole run
+  const dir = flatTo(start, stop)
+  let side = Vector3.create(-dir.z, 0, dir.x)
+  const mid = Vector3.lerp(start, stop, 0.5)
+  if ((me.position.x - mid.x) * side.x + (me.position.z - mid.z) * side.z < 0) side = Vector3.scale(side, -1)
+  const back = Math.max(6, dist * 0.75)
+  const followPos = Vector3.create(mid.x + side.x * back - dir.x * 2, y + 3.6, mid.z + side.z * back - dir.z * 2)
+  const follow = engine.addEntity()
+  Transform.create(follow, { position: followPos, rotation: Quaternion.fromLookAt(followPos, start) })
+  VirtualCamera.create(follow, { lookAtEntity: e, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(1) } })
+
+  // the door shot: from the lobby, looking at the doors, Juno in front of them
+  const doorPos = Vector3.create(door.pos.x + door.inward.x * 9 + side.x * 2.5, door.pos.y + 3.2, door.pos.z + door.inward.z * 9 + side.z * 2.5)
+  const doorCam = engine.addEntity()
+  Transform.create(doorCam, { position: doorPos, rotation: Quaternion.fromLookAt(doorPos, Vector3.create(door.pos.x, door.pos.y + 2.4, door.pos.z)) })
+  VirtualCamera.create(doorCam, { defaultTransition: { transitionMode: VirtualCamera.Transition.Time(1.2) } })
+
+  sendOff = {
+    e,
+    local: { position: t.position, rotation: t.rotation, scale: t.scale },
+    parent: parentFrame(e),
+    start,
+    stop,
+    inside,
+    skateS: Math.max(1.2, dist / SKATE_SPEED),
+    t: 0,
+    phase: 'turn',
+    follow,
+    doorCam,
+    from: Quaternion.multiply(parentFrame(e).rot, t.rotation)
+  }
+  // the close-up hands over to the follow shot (the avatar stays frozen until the camera is back)
+  const old = greetCam
+  greetCam = null
+  if (old !== null) removeLater.push({ e: old, at: Date.now() + 1500 })
+  MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: follow })
+  freeze()
+  return true
+}
+
+function sendOffSystem(dt: number) {
+  // she is back at her spot whenever the player is back in the lobby after going through
+  if (junoAway !== null && sendOff === null && !session.inLobby) junoBack()
+  const s = sendOff
+  if (s === null) return
+  if (!session.inLobby || editor.open) {
+    finishSendOff(true)
+    return
+  }
+  s.t += dt
+  const dir = flatTo(s.start, s.stop)
+  switch (s.phase) {
+    case 'turn': {
+      const k = Math.min(1, s.t / TURN_S)
+      placeJuno(s, s.start, Quaternion.slerp(s.from, faceDir(dir), ease(k)))
+      if (k >= 1) next(s, 'skate')
+      break
+    }
+    case 'skate': {
+      const k = Math.min(1, s.t / s.skateS)
+      const at = Vector3.lerp(s.start, s.stop, ease(k))
+      // a lean into the glide, strongest mid-run, and a gentle sway like skating strides
+      const lean = Math.sin(Math.PI * k) * LEAN
+      const sway = Math.sin(s.t * 5) * 0.08 * Math.sin(Math.PI * k)
+      const tilt = Quaternion.fromEulerDegrees(lean * 57.3, 0, sway * 57.3)
+      placeJuno(s, at, Quaternion.multiply(faceDir(dir), tilt))
+      if (k >= 1) {
+        next(s, 'door')
+        holdLevelsDoorOpen(true)
+        MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: s.doorCam })
+        pokeNpcTalk('juno') // a little flourish when she gets there
+      }
+      break
+    }
+    case 'door': {
+      // she turns back towards the camera while the door opens
+      const doorCam = Transform.get(s.doorCam).position
+      const k = Math.min(1, s.t / TURN_S)
+      placeJuno(s, s.stop, Quaternion.slerp(faceDir(dir), faceDir(flatTo(s.stop, doorCam)), ease(k)))
+      if (s.t >= DOOR_WAIT_S) {
+        s.from = faceDir(flatTo(s.stop, doorCam))
+        next(s, 'into')
+      }
+      break
+    }
+    case 'into': {
+      const k = Math.min(1, s.t / INTO_S)
+      const into = flatTo(s.stop, s.inside)
+      placeJuno(s, Vector3.lerp(s.stop, s.inside, ease(k)), Quaternion.slerp(s.from, faceDir(into), Math.min(1, k * 3)))
+      if (k >= 1) next(s, 'fade')
+      break
+    }
+    case 'fade': {
+      const k = Math.min(1, s.t / FADE_S)
+      placeJuno(s, s.inside, faceDir(flatTo(s.stop, s.inside)), Math.max(0.001, 1 - ease(k)))
+      if (k >= 1) next(s, 'hold')
+      break
+    }
+    case 'hold':
+      if (s.t >= 0.6) {
+        next(s, 'back')
+        const main = MainCamera.getMutableOrNull(engine.CameraEntity)
+        if (main) main.virtualCameraEntity = undefined
+      }
+      break
+    case 'back':
+      if (s.t >= 1.2) finishSendOff(false)
+      break
+  }
+}
+
+function next(s: SendOff, phase: SendOff['phase']) {
+  s.phase = phase
+  s.t = 0
+}
+
+/** The camera is back with the player: let them go. `abort` (they left the lobby midway) puts Juno straight back. */
+function finishSendOff(abort: boolean) {
+  const s = sendOff
+  if (s === null) return
+  sendOff = null
+  const main = MainCamera.getMutableOrNull(engine.CameraEntity)
+  if (main && (main.virtualCameraEntity === s.follow || main.virtualCameraEntity === s.doorCam)) main.virtualCameraEntity = undefined
+  removeLater.push({ e: s.follow, at: Date.now() + 1500 }, { e: s.doorCam, at: Date.now() + 1500 })
+  unfreeze()
+  junoAway = { e: s.e, local: s.local } // hidden inside the door until the player has gone through
+  if (abort) junoBack()
+}
+
+/** Juno back at her Hub spot, the Levels door back to normal. */
+function junoBack() {
+  if (junoAway === null) return
+  const t = Transform.getMutableOrNull(junoAway.e)
+  if (t) {
+    t.position = junoAway.local.position
+    t.rotation = junoAway.local.rotation
+    t.scale = junoAway.local.scale
+  }
+  junoAway = null
+  holdLevelsDoorOpen(false)
 }
 
 // ---------------------------------------------------------------- the level 1 cinematic
@@ -327,13 +498,21 @@ type CoachStep = 'off' | 'push1' | 'nice' | 'topdown' | 'push2' | 'exit'
 const PAN_BLEND_S = 1.8 // camera move up to the top-down view, and back
 const PAN_HOLD_S = 3.4 // time looking down at the maze
 
+// the puddle to stand on: its width, on the tile next to the block (its centre 1.65 m from the block's face), and the
+// extra push reach that covers all of it (its far edge is 2.9 m from the face; PUSH_REACH alone is 0.75 m)
+const SPOT_SIZE = 2.5
+const PUDDLE_REACH = 2.3
+
 let coachStep: CoachStep = 'off'
+/** The coach is waiting for a push: the HUD shows the push prompt over the coaching line, blinking. */
+export const coachWantsPush = () => coachStep === 'push1' || coachStep === 'push2'
 let coachAge = 0
 let coachMoves = -1
 let coachGen = -1
 let plan: PushPlan | null = null
 let panCam: Entity | null = null
 let panPhase: 'none' | 'up' | 'back' = 'none'
+let panBackAt = 0
 
 function startCoach() {
   coachStep = 'push1'
@@ -361,7 +540,7 @@ function setCoach(step: CoachStep) {
   if (step !== 'nice' && step !== 'topdown') unfreeze()
 }
 
-/** Frost's coaching line; replaced in place when it changes. */
+/** Juno's coaching line; replaced in place when it changes. */
 function coachSay(line: string, withNext = false) {
   if (talk.open && !talk.coach) return // a real dialog is up: wait
   if (talk.open && talk.lines[0] === line) return
@@ -395,6 +574,7 @@ function startPan() {
 
 function panBack() {
   panPhase = 'back'
+  panBackAt = Date.now()
   const main = MainCamera.getMutableOrNull(engine.CameraEntity)
   if (main && !topDownView.on) main.virtualCameraEntity = undefined
 }
@@ -410,6 +590,7 @@ function endPan() {
 }
 
 function coachSystem(dt: number) {
+  pushAssist.reach = 0 // set again below while a push step is waiting
   if (coachStep === 'off') return
   coachAge += dt
   // only on level 1, in play: anywhere else the coach waits (and starts over when level 1 is loaded again)
@@ -457,9 +638,9 @@ function coachSystem(dt: number) {
     case 'topdown':
       freeze()
       coachSay('Psst... you can also switch to the top-down view from Options, to see the whole maze like this!')
-      if (panPhase === 'up' && coachAge > PAN_BLEND_S + PAN_HOLD_S) panBack()
-      if (panPhase === 'back' && coachAge > PAN_BLEND_S * 2 + PAN_HOLD_S + 0.2) {
-        endPan()
+      // the camera starts back down and the next line comes in with it (the avatar is let go once the camera is home)
+      if (panPhase === 'up' && coachAge > PAN_BLEND_S + PAN_HOLD_S) {
+        panBack()
         setCoach('push2')
       }
       break
@@ -484,21 +665,28 @@ function coachSystem(dt: number) {
       if (plan === null) plan = planNextPush()
       if (plan.kind !== 'push' || pts === null) break
       arrow = lift(pts.blockTop(plan.blockIndex), 0.8)
+      // the puddle fills the tile to stand on, and while the coach waits for this push E works from anywhere on it
       ring = pts.stand(plan.stand)
+      pushAssist.reach = PUDDLE_REACH
       if (topDownView.on) {
-        coachSay('Tap the glowing block, then the arrow that points away from the ring.')
+        coachSay('Tap the glowing block, then the arrow that points away from the glowing spot.')
         break
       }
-      const here = avatarTile()
-      const onRing = here !== null && here.x === plan.stand.x && here.y === plan.stand.y
-      if (onRing) coachSay(`That's the spot! Now ${pushHow()} to push the block.`)
-      else if (coachStep === 'push1') coachSay('Go push the block! First walk to the glowing ring next to it.')
-      else coachSay('Now push it once more, onto the plate! Walk to the glowing ring.')
+      // "That's the spot" only when the push really is ready: the same contact test that lets E push
+      const ready = pushPrompt.block === plan.blockIndex && pushPrompt.dir === plan.dir && !pushPrompt.busy
+      if (ready) coachSay(`That's the spot! Now ${pushHow()} to push the block.`)
+      else if (coachStep === 'push1') coachSay('Go push the block! Walk up to the glowing spot against it.')
+      else coachSay('Now push it once more, onto the plate! Walk up to the glowing spot.')
       break
     }
   }
+  // the camera on its way back from the top-down pan: hold the avatar until it is home
+  if (panPhase === 'back') {
+    freeze()
+    if (Date.now() - panBackAt > PAN_BLEND_S * 1000 + 200) endPan()
+  }
   placeArrow(0, arrow, arrowSize)
-  placeRing(ring)
+  placeRing(ring, SPOT_SIZE)
 }
 
 // ---------------------------------------------------------------- deciding when
@@ -507,8 +695,8 @@ let decided = false
 
 /**
  * The loading screen (hud/loadingOverlay.tsx): black, with ice cubes hopping, until the server has answered (the same
- * moment `decided` turns true, or the fallback after DECIDE_FALLBACK_MS). Then it fades out and Frost greets.
- * The avatar is held still while it shows, so a new player is still in front of Frost when it lifts.
+ * moment `decided` turns true, or the fallback after DECIDE_FALLBACK_MS). Then it fades out and Juno greets.
+ * The avatar is held still while it shows, so a new player is still in front of Juno when it lifts.
  */
 export const LOADING_FADE_MS = 600
 export const loading = { on: true, endedAt: 0 }
@@ -517,13 +705,13 @@ let isNew = false // this player has not seen the intro
 let greeted = false
 let introDone = false
 let cineDone = false // the level 1 cinematic has played this visit
+let lastPoke = 0 // talk.lineAt of the last line Juno animated
 let greetIn = -1 // seconds until the welcome opens, -1 = not counting
 let cineIn = -1
 let lastGen = -1
 const startedAt = Date.now()
 
 function introSystem(dt: number) {
-  if (npc === null) spawnNpc()
   if (loading.on) freeze() // asked every frame: the avatar may not exist on the very first ones
 
   if (!decided && (tutorial.known || Date.now() - startedAt > DECIDE_FALLBACK_MS)) {
@@ -542,14 +730,20 @@ function introSystem(dt: number) {
     cams = []
   }
 
-  if (greetCam !== null && (!talk.open || talk.cinematic || talk.coach)) unframeFrost()
+  if (greetCam !== null && sendOff === null && (!talk.open || talk.cinematic || talk.coach)) unframeNpc()
+  sendOffSystem(dt)
+  // while Juno talks in our box, her own "Talk to Juno" dialogue stays shut
+  npcGate.busy = talk.open || loading.on || sendOff !== null || junoAway !== null
+  if (talk.open && !talk.coach && talk.lineAt > lastPoke) {
+    lastPoke = talk.lineAt
+    pokeNpcTalk('juno')
+  }
   for (let i = removeLater.length - 1; i >= 0; i--) {
     if (Date.now() < removeLater[i].at) continue
     engine.removeEntity(removeLater[i].e)
     removeLater.splice(i, 1)
   }
   coachSystem(dt)
-  lobbyArrow()
 
   // E moves a dialog on (desktop; phones tap the button). A coaching line that waits for an action is not a dialog: there
   // E pushes the block.
@@ -567,17 +761,13 @@ function introSystem(dt: number) {
 
   if (!decided || !isNew || introDone || editor.open) return
 
-  // the welcome: once per visit, when a new player is near Frost in the lobby
-  if (session.inLobby && !greeted && !portalTransition.active && loadingFaded() && npc !== null) {
-    const me = Transform.getOrNull(engine.PlayerEntity)
-    const near = me !== null && Vector3.distance(me.position, Transform.get(npc).position) < GREET_DIST
-    if (near && greetIn < 0) greetIn = 0.25
-    if (greetIn >= 0) {
-      greetIn -= dt
-      if (greetIn < 0) {
-        greeted = true
-        greet(GREETING, true)
-      }
+  // the welcome: once per visit, as soon as the loading screen has gone (Juno is the first thing a new player sees)
+  if (session.inLobby && !greeted && !portalTransition.active && loadingFaded() && juno() !== null) {
+    if (greetIn < 0) greetIn = 0.25
+    greetIn -= dt
+    if (greetIn < 0) {
+      greeted = true
+      greet(GREETING)
     }
   }
 
@@ -595,17 +785,6 @@ function introSystem(dt: number) {
     lastGen = -1
     cineIn = -1
   }
-}
-
-/** A new player who has been welcomed gets a big arrow over the LEVELS door until they go through it. */
-function lobbyArrow() {
-  if (!session.inLobby) {
-    if (coachStep === 'off') placeArrow(0, null) // in a level the arrows are the coach's
-    return
-  }
-  const show = decided && isNew && !introDone && (greeted || coachStep !== 'off') && !editor.open && !portalTransition.active
-  const door = show ? levelsDoorPosition() : null
-  placeArrow(0, door === null ? null : Vector3.create(door.x, door.y + 7, door.z), 1.8)
 }
 
 export function setupIntro() {

@@ -9,7 +9,7 @@
 
 import { Animator, ColliderLayer, engine, Entity, InputAction, MeshCollider, pointerEventsSystem, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
-import { closeDialogue, dialogue, openDialogue } from './dialogue'
+import { closeDialogue, dialogue, npcGate, npcTalkPoke, openDialogue } from './dialogue'
 import { leaderboard } from './session'
 import { NPC_PROFILES, NpcProfile } from './npcData'
 
@@ -65,7 +65,10 @@ export function setupNpcs() {
     const { idle, talk } = npc.profile
     if (!talk || !Animator.has(npc.entity)) return
     const now = Date.now()
-    const inDialogue = dialogue.open && dialogue.npc === npc.profile
+    // its own dialogue, or a line of the first-visit tutorial (a new poke restarts the clip)
+    const poked = npcTalkPoke.id === npc.profile.id && now - npcTalkPoke.at < (npc.profile.talkTime ?? 2) * 1000
+    if (poked && npcTalkPoke.at > npc.talkStart && npc.inDialogue) npc.inDialogue = false
+    const inDialogue = (dialogue.open && dialogue.npc === npc.profile) || poked
     const states = Animator.getMutable(npc.entity).states
     const idleState = states.find((s) => s.clip === idle)
     const talkState = states.find((s) => s.clip === talk)
@@ -110,7 +113,7 @@ export function setupNpcs() {
     pointerEventsSystem.onPointerDown(
       { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: `Talk to ${npc.profile.name}`, maxDistance: CLICK_DIST } },
       () => {
-        if (dialogue.open) return // one conversation at a time
+        if (dialogue.open || npcGate.busy) return // one conversation at a time (the tutorial's included)
         const { talks, leaderboardTalk } = npc.profile
         const n = npc.visits++
         // with a leaderboard talk, every other conversation is about the board (the first is always the introduction)

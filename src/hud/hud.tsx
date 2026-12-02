@@ -15,7 +15,7 @@ import { WelcomePanel, openWelcome, welcome } from './welcome'
 import { DialoguePanel } from './dialogue'
 import { PushPrompt } from './pushPrompt'
 import { NpcDialog } from './npcDialog'
-import { talk } from '../game/intro'
+import { coachWantsPush, talk } from '../game/intro'
 import { toggleTopDown, topDownView } from '../game/topDown'
 
 const hexBad = Color4.create(1, 0.54, 0.48, 1)
@@ -700,7 +700,7 @@ export const Hud = () => {
   // the Level Complete panel stands alone, like the other full panels: no top bar, banners or Options under it (the HUD
   // system in index.ts closes Options and the sound panel when it shows; nothing here writes state)
   const completeOpen = completeShowing()
-  // Frost's dialog stands in for the notices while it shows; during the level 1 cinematic the play UI steps aside too
+  // Juno's dialog stands in for the notices while it shows; during the level 1 cinematic the play UI steps aside too
   const talking = talk.open && !completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !welcome.open && !myLevels.panelOpen
   const cinematic = talk.cinematic
   return (
@@ -720,7 +720,7 @@ export const Hud = () => {
       {editor.open && <EditorUI />}
       {myLevels.panelOpen && <MyLevelsPanel />}
       {completeOpen && <CompletePanel />}
-      {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !talking && <PushPrompt />}
+      {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && (!talking || coachWantsPush()) && <PushPrompt />}
       {welcome.open && !session.menuOpen && !soundPanel.open && <WelcomePanel />}
       <NpcDialog visible={talking} />
       {!welcome.open && !session.menuOpen && !soundPanel.open && !completeOpen && <DialoguePanel />}
