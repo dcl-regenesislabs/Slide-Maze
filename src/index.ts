@@ -8,10 +8,12 @@ import { setupHud } from './hud'
 import { setupLobbyDoors } from './game/lobbyDoors'
 import { setupSoloArea } from './game/soloArea'
 import { setupLobbyBoard } from './game/lobbyBoard'
+import { setupLobbyPenguin } from './game/lobbyPenguin'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
 import { setupIntro } from './game/intro'
 import { setupLoadingOverlay } from './hud/loadingOverlay'
+import { setupNpcs } from './game/npcs'
 
 export async function main() {
   if (isServer()) {
@@ -23,6 +25,8 @@ export async function main() {
   setupWorld()
   setupLobbyDoors()
   setupLobbyBoard()
+  setupNpcs()
+  setupLobbyPenguin()
   setupTopDown()
   setupIntro()
   setupSoloArea()

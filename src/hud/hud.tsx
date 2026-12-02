@@ -12,6 +12,7 @@ import { Card, FS, INK, OutlineLabel, PAL, PillButton, S, btnState, hover, isHov
 import { BTN, Digits, FramedSprite, Img, NineBg, REV, Sparkles, TILE, sizeOf } from './sprites'
 import { UiTextureWarmer } from './textureWarmer'
 import { WelcomePanel, openWelcome, welcome } from './welcome'
+import { DialoguePanel } from './dialogue'
 import { PushPrompt } from './pushPrompt'
 import { NpcDialog } from './npcDialog'
 import { talk } from '../game/intro'
@@ -722,6 +723,7 @@ export const Hud = () => {
       {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !talking && <PushPrompt />}
       {welcome.open && !session.menuOpen && !soundPanel.open && <WelcomePanel />}
       <NpcDialog visible={talking} />
+      {!welcome.open && !session.menuOpen && !soundPanel.open && !completeOpen && <DialoguePanel />}
     </UiEntity>
   )
 }
