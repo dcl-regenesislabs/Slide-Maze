@@ -26,6 +26,7 @@ import { npcGate, pokeNpcTalk } from './dialogue'
 import { setNpcSolid } from './npcs'
 import { hideMarkers, placeArrow, placeRing } from './coachMarkers'
 import { mobile } from '../hud/platform'
+import { t } from '../i18n'
 import { holdLevelsDoorOpen, levelsDoorFrame } from './lobbyDoors'
 
 /** Testing: greet and play the cinematic on every visit, even for a player the server says has seen them. Keep false when shipping. */
@@ -45,12 +46,12 @@ const LOADING_MIN_MS = 1500
 const ANSWER_WAIT_MS = 2500
 
 const GREETING = [
-  "Hey, you made it! I'm Juno. Our expedition came down into this frozen cave, and down here everything slides.",
-  "The cave is full of icy mazes. I'll show you how they work.",
-  "I'll open the LEVELS door for you. Meet me inside!"
+  'intro.greet.1',
+  'intro.greet.2',
+  'intro.greet.3'
 ]
 
-const pushHow = () => (mobile() ? 'tap the cube button' : 'press E')
+const pushHow = () => t(mobile() ? 'intro.pushHow.mobile' : 'intro.pushHow.desktop')
 
 // ---------------------------------------------------------------- what the dialog box reads
 
@@ -69,7 +70,10 @@ export const talk = {
   lineAt: 0
 }
 
-export const currentLine = (): string | null => (talk.open ? talk.lines[talk.index] ?? null : null)
+export const currentLine = (): string | null => {
+  const key = talk.open ? talk.lines[talk.index] : undefined
+  return key === undefined ? null : t(key, { pushHow: pushHow() })
+}
 
 function openTalk(lines: string[], cinematic: boolean, coach = false, next = false) {
   talk.open = true
@@ -434,13 +438,13 @@ function buildShots(): Shot[] | null {
   // the levels have the player's start in the south and the exit in the north (+z): every shot looks north
   const from = (p: Vector3, dx: number, up: number, dz: number) => Vector3.create(p.x + dx, p.y + up, p.z + dz)
   return [
-    { pos: from(centre, 0, 20, -16), look: centre, text: 'This is your first maze. Let me show you around!' },
-    { pos: from(block, -tile * 1.6, 4.5, -tile * 2.2), look: from(block, 0, -1, 0), text: 'This is an ice block. Push it and it slides until something stops it.' },
-    { pos: from(plate, -tile * 1.6, 5.5, -tile * 2.4), look: plate, text: 'You need to push the block onto this plate on the ground.' },
-    { pos: from(door, 0, 6, -tile * 3), look: from(door, 0, 2.5, 0), text: 'Cover the plate and the exit opens. Walk through it to finish the level!' },
+    { pos: from(centre, 0, 20, -16), look: centre, text: 'intro.shot.1' },
+    { pos: from(block, -tile * 1.6, 4.5, -tile * 2.2), look: from(block, 0, -1, 0), text: 'intro.shot.2' },
+    { pos: from(plate, -tile * 1.6, 5.5, -tile * 2.4), look: plate, text: 'intro.shot.3' },
+    { pos: from(door, 0, 6, -tile * 3), look: from(door, 0, 2.5, 0), text: 'intro.shot.4' },
     // back to where the player's camera is now (the avatar stays frozen until then, so this pose is still right)
     // (its rotation is the camera's own, set in startCinematic; `look` is unused)
-    { pos: cam.position, look: cam.position, text: "Your turn! Let's push that block together." }
+    { pos: cam.position, look: cam.position, text: 'intro.shot.5' }
   ]
 }
 
@@ -647,11 +651,11 @@ function coachSystem(dt: number) {
       // break the lesson. Asked every frame: right after a push the push emote holds its own modifier, and the freeze
       // takes over the moment it lets go.
       freeze()
-      coachSay("Very good! You're almost done.", true)
+      coachSay('intro.coach.nice', true)
       break
     case 'topdown':
       freeze()
-      coachSay('Psst... you can also switch to the top-down view from Options, to see the whole maze like this!')
+      coachSay('intro.coach.topDown')
       // the camera starts back down and the next line comes in with it (the avatar is let go once the camera is home)
       if (panPhase === 'up' && coachAge > PAN_BLEND_S + PAN_HOLD_S) {
         panBack()
@@ -659,7 +663,7 @@ function coachSystem(dt: number) {
       }
       break
     case 'exit':
-      coachSay('You did it! The exit is open. Now walk through the door to finish the level.')
+      coachSay('intro.coach.exit')
       if (pts !== null && pts.door !== null) {
         arrow = lift(pts.door, 6.5)
         arrowSize = 1.5
@@ -668,7 +672,7 @@ function coachSystem(dt: number) {
     case 'push1':
     case 'push2': {
       if (session.stuck) {
-        coachSay("Oops! That block can't reach the plate anymore. Press Restart and try again.")
+        coachSay('intro.coach.stuck')
         break
       }
       // while a block slides or settles the level is not final yet: no ring until it is
@@ -683,14 +687,14 @@ function coachSystem(dt: number) {
       ring = pts.stand(plan.stand)
       pushAssist.reach = PUDDLE_REACH
       if (topDownView.on) {
-        coachSay('Tap the glowing block, then the arrow that points away from the glowing spot.')
+        coachSay('intro.coach.topDownPush')
         break
       }
       // "That's the spot" only when the push really is ready: the same contact test that lets E push
       const ready = pushPrompt.block === plan.blockIndex && pushPrompt.dir === plan.dir && !pushPrompt.busy
-      if (ready) coachSay(`That's the spot! Now ${pushHow()} to push the block.`)
-      else if (coachStep === 'push1') coachSay('Go push the block! Walk up to the glowing spot against it.')
-      else coachSay('Now push it once more, onto the plate! Walk up to the glowing spot.')
+      if (ready) coachSay('intro.coach.ready')
+      else if (coachStep === 'push1') coachSay('intro.coach.push1')
+      else coachSay('intro.coach.push2')
       break
     }
   }

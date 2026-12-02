@@ -15,6 +15,7 @@ import { DIRS, DIR_DELTA, Dir, Pt } from './grid'
 import { canReachExit, push, reachable } from './logic'
 import { session } from './session'
 import { avatarTile, completeFromTopDown, levelGen, levelGeometry, placeAvatarOn, playView, pushEmoteActive, pushFromTopDown, topDownView } from './world'
+import { t } from '../i18n'
 
 export { topDownView }
 
@@ -180,7 +181,7 @@ function topDownSystem() {
     if (canReachExit(view.state, topDownView.player)) completeFromTopDown()
     else if (!topDownUi.blockedExitShown) {
       topDownUi.blockedExitShown = true
-      session.toastText = 'The way to the exit is blocked. Restart the level.'
+      session.toastText = t('play.blocked')
       session.toastUntil = Date.now() + 5000
     }
   }

@@ -1,6 +1,9 @@
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { SPRITE_SIZE } from './spriteSizes'
+import { SPRITE_SIZE_I18N } from './spriteSizesI18n'
+import { localSprite } from '../i18n'
+export { localSprite }
 
 // "Arcade helado" (option C) sprites live in assets/images/revamp. Every framed sprite was exported the same way:
 // the face (the part that is the button / panel) plus a 6 px transparent margin around it and a solid ink drop shadow
@@ -19,20 +22,23 @@ export const PANEL: Geo = { scale: 2, sh: 10 }
 export const TILE: Geo = { scale: 2, sh: 6 }
 export const TOAST: Geo = { scale: 1.9, sh: 8 }
 
+// Every helper below draws localSprite(file) (src/i18n), so callers keep naming the English sprite.
+const pixelSize = (file: string): [number, number] => SPRITE_SIZE_I18N[file] ?? SPRITE_SIZE[file] ?? [100, 100]
+
 /** Face size of a framed sprite, in design (1x) units. */
 export function faceOf(file: string, g: Geo): { w: number; h: number } {
-  const [pw, ph] = SPRITE_SIZE[file] ?? [100, 100]
+  const [pw, ph] = pixelSize(localSprite(file))
   return { w: pw / g.scale - PAD * 2, h: ph / g.scale - PAD * 2 - g.sh }
 }
 
 /** Pixel size of any sprite (digits, captions, icons...). */
-export const sizeOf = (file: string): [number, number] => SPRITE_SIZE[file] ?? [100, 100]
+export const sizeOf = (file: string): [number, number] => pixelSize(localSprite(file))
 
 const HIDDEN = Color4.create(1, 1, 1, 0)
 
 const bg = (file: string, uvs?: number[]) => ({
   textureMode: 'stretch' as const,
-  texture: { src: REV + file },
+  texture: { src: REV + localSprite(file) },
   ...(uvs ? { uvs } : {})
 })
 

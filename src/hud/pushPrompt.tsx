@@ -3,6 +3,7 @@ import { FS, OutlineLabel, PAL, S } from './theme'
 import { Img } from './sprites'
 import { mobile } from './platform'
 import { pushPrompt } from '../game/world'
+import { t } from '../i18n'
 import { coachWantsPush, talk } from '../game/intro'
 
 // Shown at the bottom of the screen while the avatar stands against a block it can push.
@@ -36,7 +37,7 @@ export const PushPrompt = () => {
       {mobile() ? (
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
           <Img file="tutorial/block.png" h={Math.round(S(46) * k)} margin={{ right: S(10) }} />
-          <OutlineLabel value="Tap to push" fontSize={Math.round(FS(26) * k)} color={PAL.amber} width={Math.round(S(170) * k)} height={Math.round(S(46) * k)} align="middle-left" />
+          <OutlineLabel value={t('push.tap')} fontSize={Math.round(FS(26) * k)} color={PAL.amber} width={Math.round(S(170) * k)} height={Math.round(S(46) * k)} align="middle-left" />
         </UiEntity>
       ) : (
         <Img file="hud/prompt_e_push.png" h={h} />

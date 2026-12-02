@@ -1,7 +1,7 @@
 import { TOP_DOWN_OVERLAY_Z, setupTopDownOverlay } from './topDownOverlay'
 import { CameraModeArea, CameraType, engine, InputAction, InputModifier, SkyboxTime, Transform, TouchScreenControls } from '@dcl/sdk/ecs'
 import { ReactEcsRenderer } from '@dcl/sdk/react-ecs'
-import { Hud, completeShowing, options } from './hud'
+import { Hud, completeShowing, options, languagePanel } from './hud'
 import { topDownView } from '../game/topDown'
 import { pushEffort, pushPrompt } from '../game/world'
 import { editor, session } from '../game/session'
@@ -12,6 +12,7 @@ import { talk } from '../game/intro'
 import { phoneHint } from './pushPrompt'
 import { Vector3 } from '@dcl/sdk/math'
 import { mobile, resolvePlatform } from './platform'
+import { pollLanguage } from '../i18n'
 
 // Jump off while the Jump button pushes. The push emote and the top-down view set their own (freeze-all) modifier on the
 // player and lift it when done; this only adds its own when there is none, and only removes the one it added.
@@ -60,6 +61,8 @@ export function setupHud() {
   // play panel stays in the Options menu.
   let wasInLobby = session.inLobby
   engine.addSystem(() => {
+    // the phone / desktop answer arrives a moment after start and decides which language counts: tell 3D text when it lands
+    pollLanguage()
     // --- UI state the HUD render reads (kept out of the render itself) ---
     // the panel (opened from Options) belongs to the lobby: starting a level or opening the editor puts it away
     if (welcome.open && ((wasInLobby && !session.inLobby) || editor.open)) welcome.open = false
@@ -67,15 +70,16 @@ export function setupHud() {
     // The Options menu lives in SideButtons, which unmounts in the editor; drop a stale open flag there so it cannot
     // keep Jump hidden after the editor is opened from the lobby terminal.
     if (editor.open) options.open = false
-    // Level Complete stands alone: Options and the sound panel close under it
+    // Level Complete stands alone: Options and the settings panels close under it
     const complete = completeShowing()
     if (complete) {
       options.open = false
       soundPanel.open = false
+      languagePanel.open = false
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
+    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
     // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
     session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 

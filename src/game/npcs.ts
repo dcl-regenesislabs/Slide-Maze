@@ -7,11 +7,12 @@
 // doors are, and their placement is never touched here, so they can be moved freely in the Hub. An NPC without a talk clip
 // (Bram, for now) still opens its dialogue and just stays idle.
 
-import { Animator, ColliderLayer, engine, Entity, InputAction, MeshCollider, pointerEventsSystem, Transform } from '@dcl/sdk/ecs'
+import { Animator, ColliderLayer, engine, Entity, InputAction, MeshCollider, PointerEvents, pointerEventsSystem, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { closeDialogue, dialogue, npcGate, npcTalkPoke, openDialogue } from './dialogue'
 import { leaderboard } from './session'
 import { NPC_PROFILES, NpcProfile } from './npcData'
+import { onLanguageChanged, t } from '../i18n'
 
 // The GLBs have no collider meshes: an invisible box answers the pointer (generous, easy to click) and a thin cylinder
 // blocks walking.
@@ -121,7 +122,7 @@ export function setupNpcs() {
     MeshCollider.setCylinder(body, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
     npc.body = body
     pointerEventsSystem.onPointerDown(
-      { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: `Talk to ${npc.profile.name}`, maxDistance: CLICK_DIST } },
+      { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: t('npc.talkTo', { name: npc.profile.name }), maxDistance: CLICK_DIST } },
       () => {
         if (dialogue.open || npcGate.busy) return // one conversation at a time (the tutorial's included)
         const { talks, leaderboardTalk } = npc.profile
@@ -131,5 +132,10 @@ export function setupNpcs() {
         openDialogue(npc.profile, pages)
       }
     )
+    // the hover text is set once with the pointer event, so swap it when the UI language changes
+    onLanguageChanged(() => {
+      const ev = PointerEvents.getMutableOrNull(hit)
+      for (const p of ev?.pointerEvents ?? []) if (p.eventInfo) p.eventInfo.hoverText = t('npc.talkTo', { name: npc.profile.name })
+    })
   }
 }

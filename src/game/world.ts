@@ -20,6 +20,7 @@ import { SFX, playSfx, preloadSfx, startMusic, startWind, stopWind } from './sfx
 import { editor, progress, session } from './session'
 import { mobile } from '../hud/platform'
 import { beginPortalTransition, portalTransition } from './portalTransition'
+import { t } from '../i18n'
 
 // ---- Tuning (metres, seconds) ----
 const TILE = 3 // one grid tile
@@ -1079,15 +1080,15 @@ export function showHint() {
   const l = rt.level
   const plan = planNextPush()
   if (plan.kind === 'unknown') {
-    say('Hint: this level is too big to check from here.')
+    say(t('hint.tooBig'))
     return
   }
   if (plan.kind === 'stuck') {
-    say('The level cannot be finished from here. Press Restart.')
+    say(t('hint.unsolvable'))
     return
   }
   if (plan.kind === 'done') {
-    say('Every plate is covered. Head for the door!')
+    say(t('hint.done'))
     return
   }
   const mark = (pos: Vector3, scale: Vector3) => {
@@ -1099,8 +1100,8 @@ export function showHint() {
   }
   mark(tileCentre(plan.block, l, FLOOR_TOP + BLOCK_SIZE + 1.3), Vector3.create(0.9, 0.9, 0.9)) // above the block to push
   mark(standPoint(plan.stand), Vector3.create(2.6, 0.06, 2.6)) // where to stand
-  const togo = `${plan.pushes} ${plan.pushes === 1 ? 'push' : 'pushes'} to go.`
-  say(topDownView.on ? `Hint: push the marked block away from the ring. ${togo}` : `Hint: stand on the ring and push the marked block. ${togo}`)
+  const togo = t(plan.pushes === 1 ? 'hint.push' : 'hint.pushes', { n: plan.pushes })
+  say(t(topDownView.on ? 'hint.ringTopDown' : 'hint.ring', { togo }))
 }
 
 /** The floor of a tile, a touch above it (stone ledges are raised: a ring would sink into them). */
@@ -1472,8 +1473,13 @@ function completeLevel() {
   if (rt.door && hasNextLevel() && !topDownView.on) {
     session.advancing = true
     advanceIn = 1.1
-    const best = session.runNewBest ? '  New best!' : ''
-    session.toastText = `Level ${session.levelIndex + 1} complete!   ${session.moves} ${session.moves === 1 ? 'move' : 'moves'}   ${fmtTime(ms)}   +${session.runScore} pts${best}`
+    session.toastText = t('play.levelDone', {
+      level: session.levelIndex + 1,
+      moves: t(session.moves === 1 ? 'play.move' : 'play.moves', { n: session.moves }),
+      time: fmtTime(ms),
+      points: session.runScore,
+      best: session.runNewBest ? t('play.newBest') : ''
+    })
     session.toastUntil = Date.now() + 4500
   }
 }

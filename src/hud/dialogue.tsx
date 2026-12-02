@@ -2,8 +2,9 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
 import { mobile } from './platform'
-import { advanceDialogue, dialogue, isLastPage } from '../game/dialogue'
+import { pageText, advanceDialogue, dialogue, isLastPage } from '../game/dialogue'
 import type { NpcProfile } from '../game/npcData'
+import { t } from '../i18n'
 
 // NPC dialogue: a bubble at the bottom of the screen with the character's face on the left, the name and title above the
 // text, page dots and a Next / Close button. Same idea as the Marsh Colony caretaker bubble, built from this HUD's own
@@ -72,10 +73,10 @@ export const DialoguePanel = () => {
         <UiEntity uiTransform={{ width: textW, height: portrait, margin: { left: gap }, flexDirection: 'column', alignItems: 'flex-start', pointerFilter: 'none' }}>
           <UiEntity uiTransform={{ width: textW, height: nameH, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
             <OutlineLabel value={npc.name} fontSize={F(28)} color={PAL.amber} width={U(170)} height={nameH} align="middle-left" />
-            <Label value={npc.title} fontSize={F(16)} font="sans-serif" color={PAL.dim} textAlign="middle-left" uiTransform={{ height: nameH, margin: { left: U(8) } }} />
+            <Label value={t(npc.title)} fontSize={F(16)} font="sans-serif" color={PAL.dim} textAlign="middle-left" uiTransform={{ height: nameH, margin: { left: U(8) } }} />
           </UiEntity>
           <Label
-            value={dialogue.pages[dialogue.page] ?? ''}
+            value={pageText(dialogue.page)}
             fontSize={F(19)}
             font="sans-serif"
             color={PAL.text}
@@ -93,7 +94,7 @@ export const DialoguePanel = () => {
                 />
               ))}
             </UiEntity>
-            <PillButton id="dialogue-next" label={last ? 'Close' : 'Next >'} danger={last} width={U(120)} height={rowH} onClick={advanceDialogue} />
+            <PillButton id="dialogue-next" label={last ? t('common.close') : t('common.next')} danger={last} width={U(120)} height={rowH} onClick={advanceDialogue} />
           </UiEntity>
         </UiEntity>
       </Card>

@@ -2,6 +2,7 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { BTN, FramedSprite, NineBg, PANEL, faceOf } from './sprites'
 import { Color4 } from '@dcl/sdk/math'
 import { mobile } from './platform'
+import { t } from '../i18n'
 
 // Slide Maze look (pre-revamp notes): a frozen cave. Deep navy panels, pale-ice rims, one warm amber accent (the same orange family as
 // the movable blocks, so "orange = interactive" holds in the world and in the UI). Every colour and size lives here
@@ -188,14 +189,18 @@ export type BtnState = 'normal' | 'hover' | 'pressed' | 'disabled'
 export const btnState = (id: string, disabled?: boolean): BtnState =>
   disabled ? 'disabled' : isPressed(id) ? 'pressed' : hovered[id] ? 'hover' : 'normal'
 
-// Buttons whose label is baked into a sprite (Lilita One lettering, optically centred). Key: `${kind}|${label}`.
-const BAKED: Record<string, string> = {
-  'primary|PLAY': 'buttons_labeled/btn_play',
-  'primary|Options': 'buttons_labeled/btn_options',
-  'danger|Close': 'buttons_labeled/btn_close',
-  'secondary|< Prev': 'buttons_labeled/btn_prev',
-  'secondary|Next >': 'buttons_labeled/btn_next',
-  'primary|My levels': 'buttons_labeled/btn_my_levels'
+// Buttons whose label is baked into a sprite (Lilita One lettering, optically centred). Key: `${kind}|${label}`, with
+// the label in the UI language (callers pass t('common.close') and so on; the sprite has a copy per language).
+const BAKED_KEYS: [string, string, string][] = [
+  ['primary', 'common.options', 'buttons_labeled/btn_options'],
+  ['danger', 'common.close', 'buttons_labeled/btn_close'],
+  ['secondary', 'common.prev', 'buttons_labeled/btn_prev'],
+  ['secondary', 'common.next', 'buttons_labeled/btn_next'],
+  ['primary', 'mine.title.button', 'buttons_labeled/btn_my_levels']
+]
+const bakedFor = (kind: string, label: string): string | undefined => {
+  for (const [k, key, file] of BAKED_KEYS) if (k === kind && t(key) === label) return file
+  return undefined
 }
 const HAS_DISABLED = ['buttons_labeled/btn_prev', 'buttons_labeled/btn_next']
 
@@ -228,7 +233,7 @@ export const PillButton = (props: {
     },
     ...hover(props.id)
   }
-  const baked = props.sprite ?? BAKED[`${kind}|${props.label}`]
+  const baked = props.sprite ?? bakedFor(kind, props.label)
   if (baked) {
     const st = state === 'disabled' && !HAS_DISABLED.includes(baked) ? 'normal' : state
     const file = `${baked}_${st}.png`

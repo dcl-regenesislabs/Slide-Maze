@@ -2,6 +2,7 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { currentLine, JUNO, nextLine, talk } from '../game/intro'
 import { Card, OutlineLabel, PAL, PillButton } from './theme'
 import { F, Portrait, U } from './dialogue'
+import { t as tr } from '../i18n'
 
 // Juno's tutorial box (game/intro.ts writes `talk`): the same panel as her "Talk to Juno" dialogue (hud/dialogue.tsx), with
 // her face, name and title, the current line, page dots and Next (or E). The tutorial is short and
@@ -49,7 +50,7 @@ export const NpcDialog = (props: { visible: boolean }) => {
   track(
     line === null
       ? null
-      : { line, withNext: !talk.coach || talk.next, label: last ? (talk.cinematic ? "Let's go!" : 'OK') : 'Next >', index: talk.index, count: talk.coach ? 0 : talk.lines.length }
+      : { line, withNext: !talk.coach || talk.next, label: last ? tr(talk.cinematic ? 'intro.letsGo' : 'intro.ok') : tr('common.next'), index: talk.index, count: talk.coach ? 0 : talk.lines.length }
   )
   const t = Date.now() - anim.at
   const fold = anim.prev !== null ? CLOSE_MS + HOLD_MS : HOLD_MS
@@ -100,7 +101,7 @@ const Box = (props: { shown: Shown; k: number; text: number; live: boolean; seam
               <UiEntity uiTransform={{ width: textW, height: portrait, margin: { left: gap }, flexDirection: 'column', alignItems: 'flex-start', pointerFilter: 'none' }}>
                 <UiEntity uiTransform={{ width: textW, height: nameH, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
                   <OutlineLabel value={npc.name} fontSize={F(28)} color={PAL.amber} width={U(170)} height={nameH} align="middle-left" />
-                  <Label value={npc.title} fontSize={F(16)} font="sans-serif" color={PAL.dim} textAlign="middle-left" uiTransform={{ height: nameH, margin: { left: U(8) } }} />
+                  <Label value={tr(npc.title)} fontSize={F(16)} font="sans-serif" color={PAL.dim} textAlign="middle-left" uiTransform={{ width: textW - U(178), height: nameH, margin: { left: U(8) } }} />
                 </UiEntity>
                 <Label
                   value={shown.line}
