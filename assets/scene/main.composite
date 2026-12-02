@@ -184,6 +184,27 @@
             "parent": 512
           }
         },
+        "518": {
+          "json": {
+            "position": {
+              "x": 64.03501892089844,
+              "y": 6.617037773132324,
+              "z": 25
+            },
+            "rotation": {
+              "x": 0,
+              "y": 1,
+              "z": 0,
+              "w": 6.123234262925839e-17
+            },
+            "scale": {
+              "x": 0.30000001192092896,
+              "y": 0.30000001192092896,
+              "z": 0.30000001192092896
+            },
+            "parent": 0
+          }
+        },
         "519": {
           "json": {
             "position": {
@@ -3733,6 +3754,48 @@
             "parent": 0
           }
         },
+        "689": {
+          "json": {
+            "position": {
+              "x": 49.75,
+              "y": 6.699605464935303,
+              "z": 12.75
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0.7071067690849304,
+              "z": 0,
+              "w": 0.7071067690849304
+            },
+            "scale": {
+              "x": 0.30000001192092896,
+              "y": 0.30000001192092896,
+              "z": 0.30000001192092896
+            },
+            "parent": 0
+          }
+        },
+        "690": {
+          "json": {
+            "position": {
+              "x": 78.5,
+              "y": 6.5942769050598145,
+              "z": 12.729235649108887
+            },
+            "rotation": {
+              "x": 0,
+              "y": -0.7071067690849304,
+              "z": 0,
+              "w": 0.7071067690849304
+            },
+            "scale": {
+              "x": 0.3501914143562317,
+              "y": 0.3501914143562317,
+              "z": 0.3501914143562317
+            },
+            "parent": 0
+          }
+        },
         "691": {
           "json": {
             "position": {
@@ -3815,27 +3878,6 @@
               "w": 0.3135099411010742
             },
             "parent": 0
-          }
-        },
-        "696": {
-          "json": {
-            "position": {
-              "x": 64,
-              "y": 6.4,
-              "z": 24.65
-            },
-            "scale": {
-              "x": 1,
-              "y": 1,
-              "z": 1
-            },
-            "rotation": {
-              "x": 0,
-              "y": 0,
-              "z": 0,
-              "w": 1
-            },
-            "parent": 519
           }
         },
         "697": {
@@ -3929,16 +3971,16 @@
               "y": 0,
               "z": 1.75
             },
+            "scale": {
+              "x": 1.7000000476837158,
+              "y": 1.7000000476837158,
+              "z": 1.899999976158142
+            },
             "rotation": {
               "x": 0,
               "y": 0,
               "z": 0,
               "w": 1
-            },
-            "scale": {
-              "x": 1.7000000476837158,
-              "y": 1.7000000476837158,
-              "z": 1.899999976158142
             },
             "parent": 0
           }
@@ -4107,6 +4149,13 @@
         "protocolBuffer": "PBGltfContainer"
       },
       "data": {
+        "518": {
+          "json": {
+            "src": "assets/models/Lobby/LevelsPanel.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
         "520": {
           "json": {
             "src": "assets/models/StoneTiles/stoneTiles08.glb",
@@ -4856,6 +4905,20 @@
         "688": {
           "json": {
             "src": "assets/models/Lobby/FrozenBox.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "689": {
+          "json": {
+            "src": "assets/models/Lobby/EditorPanel.glb",
+            "visibleMeshesCollisionMask": 0,
+            "invisibleMeshesCollisionMask": 3
+          }
+        },
+        "690": {
+          "json": {
+            "src": "assets/models/Lobby/CommunityPanel.glb",
             "visibleMeshesCollisionMask": 0,
             "invisibleMeshesCollisionMask": 3
           }
@@ -6475,6 +6538,11 @@
             "value": "Lobby Lights"
           }
         },
+        "518": {
+          "json": {
+            "value": "LevelsPanel.glb"
+          }
+        },
         "519": {
           "json": {
             "value": "Lobby Signs"
@@ -7320,6 +7388,16 @@
             "value": "FrozenBox.glb_6"
           }
         },
+        "689": {
+          "json": {
+            "value": "EditorPanel.glb"
+          }
+        },
+        "690": {
+          "json": {
+            "value": "CommunityPanel.glb"
+          }
+        },
         "691": {
           "json": {
             "value": "FrozenBox.glb_7"
@@ -7338,11 +7416,6 @@
         "695": {
           "json": {
             "value": "FrozenBox.glb_8"
-          }
-        },
-        "696": {
-          "json": {
-            "value": "Sign Levels"
           }
         },
         "697": {
@@ -7378,35 +7451,6 @@
         "66228": {
           "json": {
             "value": "Door Levels"
-          }
-        }
-      }
-    },
-    {
-      "name": "core::TextShape",
-      "jsonSchema": {
-        "type": "object",
-        "properties": {},
-        "serializationType": "protocol-buffer",
-        "protocolBuffer": "PBTextShape"
-      },
-      "data": {
-        "696": {
-          "json": {
-            "text": "LEVELS",
-            "fontSize": 2.6,
-            "textColor": {
-              "r": 0.3,
-              "g": 0.9,
-              "b": 1,
-              "a": 1
-            },
-            "outlineWidth": 0.12,
-            "outlineColor": {
-              "r": 0.02,
-              "g": 0.05,
-              "b": 0.1
-            }
           }
         }
       }
@@ -7494,9 +7538,9 @@
         "serializationType": "map"
       },
       "data": {
-        "519": {
+        "690": {
           "json": {
-            "gizmo": 3
+            "gizmo": 1
           }
         }
       }
@@ -7571,7 +7615,10 @@
                   643,
                   656,
                   644,
-                  701
+                  701,
+                  518,
+                  689,
+                  690
                 ]
               },
               {
@@ -7596,7 +7643,6 @@
               },
               {
                 "entity": 513,
-                "open": true,
                 "children": [
                   520,
                   521,
@@ -7683,7 +7729,6 @@
               },
               {
                 "entity": 514,
-                "open": true,
                 "children": [
                   600,
                   601,
@@ -7712,7 +7757,6 @@
               },
               {
                 "entity": 515,
-                "open": true,
                 "children": [
                   620,
                   621,
@@ -7725,7 +7769,6 @@
               },
               {
                 "entity": 516,
-                "open": true,
                 "children": [
                   627,
                   628,
@@ -7785,7 +7828,6 @@
                 "entity": 519,
                 "open": true,
                 "children": [
-                  696,
                   697,
                   698
                 ]
@@ -8424,10 +8466,6 @@
                 "children": []
               },
               {
-                "entity": 696,
-                "children": []
-              },
-              {
                 "entity": 697,
                 "children": []
               },
@@ -8514,6 +8552,18 @@
               {
                 "entity": 701,
                 "children": []
+              },
+              {
+                "entity": 518,
+                "children": []
+              },
+              {
+                "entity": 689,
+                "children": []
+              },
+              {
+                "entity": 690,
+                "children": []
               }
             ]
           }
@@ -8553,6 +8603,9 @@
           "json": {}
         },
         "517": {
+          "json": {}
+        },
+        "518": {
           "json": {}
         },
         "519": {
@@ -9062,6 +9115,12 @@
         "688": {
           "json": {}
         },
+        "689": {
+          "json": {}
+        },
+        "690": {
+          "json": {}
+        },
         "691": {
           "json": {}
         },
@@ -9072,9 +9131,6 @@
           "json": {}
         },
         "695": {
-          "json": {}
-        },
-        "696": {
           "json": {}
         },
         "697": {
