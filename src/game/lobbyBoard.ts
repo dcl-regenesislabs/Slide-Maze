@@ -78,15 +78,23 @@ export function setupLobbyBoard() {
       }
     }
 
-    const list = rows()
-    const snap = JSON.stringify(list)
-    if (snap === shown) return
-    shown = snap
-    if (content) engine.removeEntityWithChildren(content)
     const { position, rotation, scale } = Transform.get(board)
+    // A temporarily collapsed axis in the Hub cannot be inverted. Rebuild when its scale is valid again.
+    if ([scale.x, scale.y, scale.z].some((axis) => !Number.isFinite(axis) || Math.abs(axis) < 0.000001)) {
+      if (content) engine.removeEntityWithChildren(content)
+      content = null
+      shown = ''
+      return
+    }
     // which of the model's two faces looks at the lobby: its local +Z or -Z
     const forward = Vector3.rotate(Vector3.create(0, 0, 1), rotation)
     const side = Vector3.dot(forward, Vector3.subtract(LOBBY_CENTRE, position)) >= 0 ? 1 : -1
+    const list = rows()
+    // Parenting follows position and rotation; changes in scale or readable face also require a new row layout.
+    const snap = JSON.stringify([list, scale.x, scale.y, scale.z, side])
+    if (snap === shown) return
+    shown = snap
+    if (content) engine.removeEntityWithChildren(content)
     content = engine.addEntity()
     // the inverse scale undoes the model's, so the rows are laid out in metres and the letters are not stretched
     Transform.create(content, {
@@ -95,7 +103,7 @@ export function setupLobbyBoard() {
       rotation: Quaternion.fromEulerDegrees(0, side === 1 ? 180 : 0, 0), // text is read from its own -Z
       scale: Vector3.create(1 / scale.x, 1 / scale.y, 1 / scale.z)
     })
-    buildRows(content, list, FACE.halfWidth * 2 * scale.x, (FACE.top - FACE.bottom) * scale.y)
+    buildRows(content, list, FACE.halfWidth * 2 * Math.abs(scale.x), (FACE.top - FACE.bottom) * Math.abs(scale.y))
   })
 }
 

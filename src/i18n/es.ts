@@ -100,6 +100,8 @@ export const ES: Record<string, string> = {
   'intro.letsGo': "¡Vamos!",
 
   'lobby.signLevels': 'NIVELES',
+  'lobby.signCommunity': 'COMUNIDAD',
+  'lobby.signLeaderboard': 'RANKING',
   'npc.talkTo': 'Hablar con {name}',
 
   'level.1': 'Primer deslizamiento',

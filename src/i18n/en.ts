@@ -112,6 +112,8 @@ export const EN: Record<string, string> = {
 
   // ---- lobby
   'lobby.signLevels': 'LEVELS',
+  'lobby.signCommunity': 'COMMUNITY',
+  'lobby.signLeaderboard': 'LEADERBOARD',
   'npc.talkTo': 'Talk to {name}',
 
   // ---- level names (official levels, by number)
