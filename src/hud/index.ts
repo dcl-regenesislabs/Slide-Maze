@@ -6,8 +6,9 @@ import { topDownView } from '../game/topDown'
 import { pushEffort, pushPrompt } from '../game/world'
 import { editor, session } from '../game/session'
 import { soundPanel } from '../game/sfx'
-import { markTutorialSeen, myLevels, tutorial } from '../game/levelStore'
-import { openWelcome, welcome } from './welcome'
+import { myLevels } from '../game/levelStore'
+import { welcome } from './welcome'
+import { talk } from '../game/intro'
 import { phoneHint } from './pushPrompt'
 import { Vector3 } from '@dcl/sdk/math'
 import { mobile, resolvePlatform } from './platform'
@@ -56,25 +57,15 @@ export function setupHud() {
   let pushShown: boolean | null = null
   const eraserIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/icon-eraser.png' } } }
   const pushIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/revamp/tutorial/block_button.png' } } } // tight square crop, so the cube fills the button
-  // How to play opens on a player's first arrival (the server says whether they have seen it; if it has not answered in
-  // WELCOME_FALLBACK_MS, show it anyway). It is also in the Options menu.
-  const WELCOME_FALLBACK_MS = 10000
-  const startedAt = Date.now()
-  let welcomeDecided = false
+  // A player's first visit gets Juno's welcome and the level 1 cinematic (game/intro.ts decides when). The animated How to
+  // play panel stays in the Options menu.
   let wasInLobby = session.inLobby
   engine.addSystem(() => {
     // the phone / desktop answer arrives a moment after start and decides which language counts: tell 3D text when it lands
     pollLanguage()
     // --- UI state the HUD render reads (kept out of the render itself) ---
-    if (!welcomeDecided && (tutorial.known || Date.now() - startedAt > WELCOME_FALLBACK_MS)) {
-      welcomeDecided = true
-      if (!tutorial.seen && session.inLobby && !editor.open) openWelcome()
-    }
-    // the panel belongs to the lobby: starting a level (or opening the editor) puts it away, and counts as seen
-    if (welcome.open && ((wasInLobby && !session.inLobby) || editor.open)) {
-      welcome.open = false
-      markTutorialSeen()
-    }
+    // the panel (opened from Options) belongs to the lobby: starting a level or opening the editor puts it away
+    if (welcome.open && ((wasInLobby && !session.inLobby) || editor.open)) welcome.open = false
     wasInLobby = session.inLobby
     // The Options menu lives in SideButtons, which unmounts in the editor; drop a stale open flag there so it cannot
     // keep Jump hidden after the editor is opened from the lobby terminal.
@@ -88,8 +79,9 @@ export function setupHud() {
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete
-    session.uiOpen = panelOpen // world.ts: E does not push under a panel
+    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
+    // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
+    session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 
     // --- phone touch controls ---
     const want = editor.open || session.inLobby

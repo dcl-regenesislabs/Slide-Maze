@@ -4,7 +4,8 @@
 import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, PointerEvents, PointerEventType, pointerEventsSystem, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { copyToClipboard, movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
-import { FX_COLORS, clearFx, confetti, dust, holeBurst, plateOn, setupFx, stopBurst, trail, windStreak } from './fx'
+import { cameraShake } from './cameraShake'
+import { FX_COLORS, clearFx, confetti, dust, holeBurst, plateOn, setupFx, stopBurst, trail, windStreak, iceSpray } from './fx'
 import { buildCave, buildLevelLights } from './cave'
 import { iceModel, slabEntity, SNOW_MODELS, snowModel, stoneModel } from './tiles'
 import { buildCeiling, buildCrystals, buildWallRing, ringAround } from './wallRing'
@@ -31,6 +32,8 @@ const WALL_HEIGHT = 3.6 // the exit door annex's side walls
 const STEP_HEIGHT = 0.2 // a '#' tile is a ledge this far above the ice: low enough to jump onto easily
 const SLIDE_SPEED = 18 // m/s while a block slides
 const PUSH_REACH = 0.75 // how far past the block face the avatar may be and still count as touching it
+/** Extra reach on top of PUSH_REACH: the level 1 coach (intro.ts) lets a push start from anywhere on its puddle. */
+export const pushAssist = { reach: 0 }
 const PUSH_WINDUP = 0.35 // seconds from pressing E (against the face) to the block starting to slide, while the push emote plays
 const PUSH_COOLDOWN = 0.25 // pause after a slide ends before the next push can start
 const FALL_RESET_DELAY = 0.7
@@ -1030,6 +1033,42 @@ function clearHint() {
   session.hintUntil = 0
 }
 
+/** Where the player stands as a tile, for the solver: the top-down player, else the avatar's tile, else the level start. */
+function planFrom(r: Runtime): Pt {
+  if (topDownView.on) return topDownView.player
+  const l = r.level
+  if (Transform.has(engine.PlayerEntity)) {
+    const p = Transform.get(engine.PlayerEntity).position
+    const t = { x: Math.floor((p.x - (ORIGIN.x - (l.width * TILE) / 2)) / TILE), y: Math.floor((ORIGIN.z + (l.height * TILE) / 2 - p.z) / TILE) }
+    if (t.x >= 0 && t.y >= 0 && t.x < l.width && t.y < l.height && playerCanStand(r.state, t)) return t
+  }
+  return l.start
+}
+
+/** The next push the solver recommends from where things stand now (the hint uses it). */
+export type PushPlan =
+  | { kind: 'push'; blockIndex: number; block: Pt; dir: Dir; stand: Pt; pushes: number }
+  | { kind: 'done' } // every plate is covered
+  | { kind: 'stuck' } // proven impossible from here
+  | { kind: 'unknown' } // too big to check, or no level running
+
+export function planNextPush(limit = 60_000): PushPlan {
+  if (!rt) return { kind: 'unknown' }
+  const sol = solveFrom(rt.state, planFrom(rt), limit)
+  if (!sol.solvable) return { kind: sol.truncated ? 'unknown' : 'stuck' }
+  if (sol.steps.length === 0) return { kind: 'done' }
+  const step = sol.steps[0]
+  const d = DIR_DELTA[step.dir]
+  return {
+    kind: 'push',
+    blockIndex: blockAt(rt.state, step.block),
+    block: step.block,
+    dir: step.dir,
+    stand: { x: step.block.x - d.x, y: step.block.y - d.y },
+    pushes: sol.pushes
+  }
+}
+
 /** Ask the solver for the next push from where things stand now, and mark it in the world. */
 export function showHint() {
   if (!rt || rt.slide || session.unlocked) return
@@ -1038,26 +1077,20 @@ export function showHint() {
     session.hintText = text
     session.hintUntil = Date.now() + 7000
   }
-  // where the avatar stands, as a tile (falls back to the level start if it is not on a standable tile)
   const l = rt.level
-  let from = l.start
-  if (topDownView.on) from = topDownView.player
-  else if (Transform.has(engine.PlayerEntity)) {
-    const p = Transform.get(engine.PlayerEntity).position
-    const t = { x: Math.floor((p.x - (ORIGIN.x - (l.width * TILE) / 2)) / TILE), y: Math.floor((ORIGIN.z + (l.height * TILE) / 2 - p.z) / TILE) }
-    if (t.x >= 0 && t.y >= 0 && t.x < l.width && t.y < l.height && playerCanStand(rt.state, t)) from = t
-  }
-  const sol = solveFrom(rt.state, from, 60_000)
-  if (!sol.solvable) {
-    say(sol.truncated ? t('hint.tooBig') : t('hint.unsolvable'))
+  const plan = planNextPush()
+  if (plan.kind === 'unknown') {
+    say(t('hint.tooBig'))
     return
   }
-  if (sol.steps.length === 0) {
+  if (plan.kind === 'stuck') {
+    say(t('hint.unsolvable'))
+    return
+  }
+  if (plan.kind === 'done') {
     say(t('hint.done'))
     return
   }
-  const step = sol.steps[0]
-  const d = DIR_DELTA[step.dir]
   const mark = (pos: Vector3, scale: Vector3) => {
     const e = engine.addEntity()
     Transform.create(e, { position: pos, scale })
@@ -1065,13 +1098,35 @@ export function showHint() {
     Material.setPbrMaterial(e, { albedoColor: FX_COLORS.cyan, emissiveColor: Color3.create(0.3, 0.85, 1), emissiveIntensity: 2.5, roughness: 0.3 })
     hintEnts.push(e)
   }
-  mark(tileCentre(step.block, l, FLOOR_TOP + BLOCK_SIZE + 1.3), Vector3.create(0.9, 0.9, 0.9)) // above the block to push
-  const stand = { x: step.block.x - d.x, y: step.block.y - d.y }
-  const st = l.tiles[stand.y]?.[stand.x]
-  const lift = st === '#' || st === 'E' ? STEP_HEIGHT : 0 // stone ledges are raised: the ring would sink into them
-  mark(tileCentre(stand, l, FLOOR_TOP + 0.06 + lift), Vector3.create(2.6, 0.06, 2.6)) // where to stand
-  const togo = t(sol.pushes === 1 ? 'hint.push' : 'hint.pushes', { n: sol.pushes })
+  mark(tileCentre(plan.block, l, FLOOR_TOP + BLOCK_SIZE + 1.3), Vector3.create(0.9, 0.9, 0.9)) // above the block to push
+  mark(standPoint(plan.stand), Vector3.create(2.6, 0.06, 2.6)) // where to stand
+  const togo = t(plan.pushes === 1 ? 'hint.push' : 'hint.pushes', { n: plan.pushes })
   say(t(topDownView.on ? 'hint.ringTopDown' : 'hint.ring', { togo }))
+}
+
+/** The floor of a tile, a touch above it (stone ledges are raised: a ring would sink into them). */
+function standPoint(t: Pt): Vector3 {
+  if (!rt) return Vector3.Zero()
+  const st = rt.level.tiles[t.y]?.[t.x]
+  const lift = st === '#' || st === 'E' ? STEP_HEIGHT : 0
+  return tileCentre(t, rt.level, FLOOR_TOP + 0.06 + lift)
+}
+
+/** World positions the level 1 cinematic frames (game/intro.ts), or null between levels. */
+export function tutorialPoints() {
+  if (!rt) return null
+  const r = rt
+  return {
+    blockTop: (i: number) => {
+      const e = r.blocks[i]
+      if (e === undefined || !Transform.has(e)) return null
+      const p = Transform.get(e).position
+      return Vector3.create(p.x, FLOOR_TOP + BLOCK_SIZE, p.z)
+    },
+    stand: (t: Pt) => standPoint(t),
+    plates: r.plates.map((p) => tileCentre(p.pt, r.level, FLOOR_TOP)),
+    door: r.door && Transform.has(r.door.entity) ? Transform.get(r.door.entity).position : null
+  }
 }
 
 function hintSystem() {
@@ -1239,6 +1294,7 @@ function slideSystem(dt: number) {
     if (k >= 1) rt.fills.splice(i, 1)
   }
 
+  if (!rt.slide || rt.slide.travelled >= rt.slide.total) iceSpray(null) // stopped (or falling, or filling a pit)
   if (!rt.slide) return
   const s = rt.slide
   const t = Transform.getMutable(rt.blocks[s.index])
@@ -1261,6 +1317,7 @@ function slideSystem(dt: number) {
       s.nextArrow++
       playSfx(SFX.arrow)
     }
+    if (len > 0) iceSpray(t.position, (b.x - a.x) / len, (b.z - a.z) / len, FLOOR_TOP, BLOCK_SIZE / 2)
     s.trailT += dt
     if (s.trailT > 0.04 && len > 0) {
       s.trailT = 0
@@ -1298,6 +1355,7 @@ function slideSystem(dt: number) {
     dust(s.to.x, FLOOR_TOP + 0.1, s.to.z, 10, FX_AMBER)
     stopBurst(s.to.x, FLOOR_TOP, s.to.z)
     playSfx(SFX.stop)
+    cameraShake(0.6, s.to) // it settles into the pit with a thud
     finishSlide(s.after, false)
     return
   }
@@ -1305,6 +1363,8 @@ function slideSystem(dt: number) {
   finishSlide(s.after, true)
   stopBurst(s.to.x, FLOOR_TOP, s.to.z)
   playSfx(s.snow ? SFX.snow : SFX.stop)
+  // the slam: a subtle shake (softer when it ploughs into snow)
+  cameraShake(s.snow ? 0.35 : 1, s.to)
 }
 
 /** Common end of a slide: adopt the new state, update plates, and check for the win. */
@@ -1586,7 +1646,7 @@ function contactDir(i: number, p: Vector3): Dir | null {
   const alongX = Math.abs(dx) > Math.abs(dz)
   const along = alongX ? Math.abs(dx) : Math.abs(dz)
   const across = alongX ? Math.abs(dz) : Math.abs(dx)
-  if (along > BLOCK_SIZE / 2 + PUSH_REACH || across > BLOCK_SIZE / 2 + 0.1) return null
+  if (along > BLOCK_SIZE / 2 + PUSH_REACH + pushAssist.reach || across > BLOCK_SIZE / 2 + 0.1) return null
   if (Math.abs(p.y - (FLOOR_TOP + 0.1)) > 1.5) return null // jumping/falling past the block is not a push
   // direction from avatar to block, in grid terms (north = -row = +z)
   return alongX ? (dx > 0 ? 'E' : 'W') : dz > 0 ? 'N' : 'S'

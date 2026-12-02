@@ -44,3 +44,13 @@ export function advanceDialogue() {
 export function closeDialogue() {
   dialogue.open = false
 }
+
+/** The first-visit tutorial (intro.ts) talks through Juno in its own box: while it does, a click on an NPC opens nothing. */
+export const npcGate = { busy: false }
+
+/** Ask an NPC to play its talk clip once (the tutorial's lines use it); npcs.ts reads it. */
+export const npcTalkPoke: { id: string; at: number } = { id: '', at: 0 }
+export function pokeNpcTalk(id: string) {
+  npcTalkPoke.id = id
+  npcTalkPoke.at = Date.now()
+}

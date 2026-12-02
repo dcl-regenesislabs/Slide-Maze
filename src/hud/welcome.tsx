@@ -3,12 +3,11 @@ import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
 import { Digits, Img, REV, Sparkles } from './sprites'
 import { mobile } from './platform'
-import { markTutorialSeen } from '../game/levelStore'
 import { t as tr } from '../i18n' // `t` is the animation clock here
 
-// "How to play": opens on a player's first arrival at the scene (the server remembers once it has been closed, see
-// levelStore.ts) and from the Options menu. Explains the goal next to a small looping animation of a block sliding across
-// the ice onto its plate, with a one-move counter. When it opens is decided in hud/index.ts.
+// "How to play", opened from the Options menu (a first visit gets Juno's welcome and the level 1 cinematic instead, see game/intro.ts).
+// Explains the goal next to a small looping animation of a block sliding across the ice onto its plate, with a one-move
+// counter.
 
 export const welcome = { open: false, openedAt: 0 }
 export function openWelcome() {
@@ -17,7 +16,6 @@ export function openWelcome() {
 }
 export function closeWelcome() {
   welcome.open = false
-  markTutorialSeen()
 }
 
 // tutorial/board.png geometry, in its own pixels: 7 x 5 cells (5 x 3 of ice inside a ring of stone)

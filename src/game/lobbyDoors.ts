@@ -48,6 +48,8 @@ interface LobbyDoor {
   inside: boolean // local player occupies the doorway
   used: boolean // re-arm only after leaving the doorway
   want: boolean // the player is close
+  forced: boolean // held open whoever is near (the first-visit welcome opens the Levels door for the player, see intro.ts)
+  inward: Vector3 // horizontal, from the door towards the lobby
 }
 
 const doors: LobbyDoor[] = []
@@ -74,6 +76,18 @@ function findDoors(): [Role, Entity][] {
   found.sort((a, b) => a.x - b.x)
   const roles: Role[] = ['community', 'levels', 'editor']
   return found.slice(0, 3).map((f, i) => [roles[i], f.e])
+}
+
+/** Where the Levels door stands (its base) and which way the lobby is from it; null until the doors are set up. */
+export function levelsDoorFrame(): { pos: Vector3; inward: Vector3 } | null {
+  const door = doors.find((d) => d.role === 'levels')
+  return door && Transform.has(door.entity) ? { pos: Transform.get(door.entity).position, inward: door.inward } : null
+}
+
+/** Light up and open the Levels door whoever is near (true), or hand it back to the player's distance (false). */
+export function holdLevelsDoorOpen(on: boolean) {
+  const door = doors.find((d) => d.role === 'levels')
+  if (door) door.forced = on
 }
 
 export function setupLobbyDoors() {
@@ -111,7 +125,8 @@ export function setupLobbyDoors() {
     })
     TriggerArea.setBox(zone, ColliderLayer.CL_PLAYER)
 
-    const door: LobbyDoor = { role, entity, gate, zone, glow: 0, open: 0, want: false, inside: false, used: false }
+    const flat = Vector3.normalize(Vector3.create(inward.x, 0, inward.z))
+    const door: LobbyDoor = { role, entity, gate, zone, glow: 0, open: 0, want: false, inside: false, used: false, forced: false, inward: flat }
     triggerAreaEventsSystem.onTriggerEnter(zone, (result) => {
       if (result.trigger?.entity !== engine.PlayerEntity) return
       door.inside = true
@@ -170,7 +185,7 @@ function lobbyDoorSystem(dt: number) {
     const dp = Transform.get(d.entity).position
     const dist = Math.hypot(p.x - dp.x, p.z - dp.z)
     if (session.inLobby) {
-      if (dist < OPEN_DIST) d.want = true
+      if (d.forced || dist < OPEN_DIST) d.want = true
       else if (dist > CLOSE_DIST) d.want = false
     } else d.want = false
 
