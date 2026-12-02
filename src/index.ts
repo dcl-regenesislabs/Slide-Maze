@@ -11,6 +11,8 @@ import { setupLobbyBoard } from './game/lobbyBoard'
 import { setupLobbyPenguin } from './game/lobbyPenguin'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
+import { setupIntro } from './game/intro'
+import { setupLoadingOverlay } from './hud/loadingOverlay'
 import { setupNpcs } from './game/npcs'
 
 export async function main() {
@@ -26,9 +28,11 @@ export async function main() {
   setupNpcs()
   setupLobbyPenguin()
   setupTopDown()
+  setupIntro()
   setupSoloArea()
   setupEditor()
   setupLevelStore()
   setupHud()
   setupPortalOverlay()
+  setupLoadingOverlay()
 }

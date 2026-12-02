@@ -14,6 +14,8 @@ import { UiTextureWarmer } from './textureWarmer'
 import { WelcomePanel, openWelcome, welcome } from './welcome'
 import { DialoguePanel } from './dialogue'
 import { PushPrompt } from './pushPrompt'
+import { NpcDialog } from './npcDialog'
+import { coachWantsPush, talk } from '../game/intro'
 import { toggleTopDown, topDownView } from '../game/topDown'
 
 const hexBad = Color4.create(1, 0.54, 0.48, 1)
@@ -698,25 +700,29 @@ export const Hud = () => {
   // the Level Complete panel stands alone, like the other full panels: no top bar, banners or Options under it (the HUD
   // system in index.ts closes Options and the sound panel when it shows; nothing here writes state)
   const completeOpen = completeShowing()
+  // Juno's dialog stands in for the notices while it shows; during the level 1 cinematic the play UI steps aside too
+  const talking = talk.open && !completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !welcome.open && !myLevels.panelOpen
+  const cinematic = talk.cinematic
   return (
     <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
       <UiTextureWarmer />
       {/* The level select covers the play HUD: the top bar and its banners hide while it is open. */}
-      {!session.inLobby && !session.menuOpen && !completeOpen && <TopBar />}
-      {session.unlocked && session.hasDoor && !session.solved && !editor.open && !session.menuOpen && !topDownView.on && <ExitBanner />}
+      {!session.inLobby && !session.menuOpen && !completeOpen && !cinematic && <TopBar />}
+      {session.unlocked && session.hasDoor && !session.solved && !editor.open && !session.menuOpen && !topDownView.on && !talking && <ExitBanner />}
       {session.stuck && !session.inLobby && !editor.open && !session.menuOpen && !completeOpen && <StuckPanel />}
-      {Date.now() < session.toastUntil && !session.stuck && !editor.open && !session.menuOpen && !completeOpen && <ToastBanner />}
+      {Date.now() < session.toastUntil && !session.stuck && !editor.open && !session.menuOpen && !completeOpen && !talking && <ToastBanner />}
       {/* Options stays hidden until the welcome panel is closed, so the two never show at once */}
-      {!editor.open && !welcome.open && !completeOpen && <SideButtons />}
+      {!editor.open && !welcome.open && !completeOpen && !cinematic && <SideButtons />}
       {session.codeOpen && <CodePanel />}
       {soundPanel.open && <SoundPanel />}
       {session.menuOpen && <LevelMenu />}
-      {Date.now() < session.hintUntil && !session.stuck && !session.inLobby && !session.menuOpen && !completeOpen && <HintBanner />}
+      {Date.now() < session.hintUntil && !session.stuck && !session.inLobby && !session.menuOpen && !completeOpen && !talking && <HintBanner />}
       {editor.open && <EditorUI />}
       {myLevels.panelOpen && <MyLevelsPanel />}
       {completeOpen && <CompletePanel />}
-      {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && <PushPrompt />}
+      {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && (!talking || coachWantsPush()) && <PushPrompt />}
       {welcome.open && !session.menuOpen && !soundPanel.open && <WelcomePanel />}
+      <NpcDialog visible={talking} />
       {!welcome.open && !session.menuOpen && !soundPanel.open && !completeOpen && <DialoguePanel />}
     </UiEntity>
   )

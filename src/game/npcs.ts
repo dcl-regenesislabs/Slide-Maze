@@ -9,7 +9,7 @@
 
 import { Animator, ColliderLayer, engine, Entity, InputAction, MeshCollider, pointerEventsSystem, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
-import { closeDialogue, dialogue, openDialogue } from './dialogue'
+import { closeDialogue, dialogue, npcGate, npcTalkPoke, openDialogue } from './dialogue'
 import { leaderboard } from './session'
 import { NPC_PROFILES, NpcProfile } from './npcData'
 
@@ -30,9 +30,18 @@ interface Npc {
   inDialogue: boolean
   talkStart: number // Date.now() when the current talk clip started
   visits: number // conversations started so far: picks the next one from `talks`
+  body: Entity | null // the cylinder that blocks walking
 }
 
 const npcs: Npc[] = []
+
+/** Solid (blocks walking) or not: the first-visit tutorial (intro.ts) turns Juno's body off while she skates past players. */
+export function setNpcSolid(id: string, solid: boolean) {
+  const npc = npcs.find((n) => n.profile.id === id)
+  if (!npc || npc.body === null) return
+  if (solid) MeshCollider.setCylinder(npc.body, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
+  else MeshCollider.deleteFrom(npc.body)
+}
 
 export function setupNpcs() {
   let tries = 0
@@ -45,7 +54,7 @@ export function setupNpcs() {
         if (npcs.some((n) => n.profile === profile)) continue
         const entity = engine.getEntityOrNullByName(profile.entityName)
         if (!entity || !Transform.has(entity)) continue
-        const npc: Npc = { profile, entity, blend: 0, inDialogue: false, talkStart: 0, visits: 0 }
+        const npc: Npc = { profile, entity, blend: 0, inDialogue: false, talkStart: 0, visits: 0, body: null }
         npcs.push(npc)
         makeClickable(npc)
       }
@@ -65,7 +74,10 @@ export function setupNpcs() {
     const { idle, talk } = npc.profile
     if (!talk || !Animator.has(npc.entity)) return
     const now = Date.now()
-    const inDialogue = dialogue.open && dialogue.npc === npc.profile
+    // its own dialogue, or a line of the first-visit tutorial (a new poke restarts the clip)
+    const poked = npcTalkPoke.id === npc.profile.id && now - npcTalkPoke.at < (npc.profile.talkTime ?? 2) * 1000
+    if (poked && npcTalkPoke.at > npc.talkStart && npc.inDialogue) npc.inDialogue = false
+    const inDialogue = (dialogue.open && dialogue.npc === npc.profile) || poked
     const states = Animator.getMutable(npc.entity).states
     const idleState = states.find((s) => s.clip === idle)
     const talkState = states.find((s) => s.clip === talk)
@@ -107,10 +119,11 @@ export function setupNpcs() {
       scale: Vector3.create((BODY_RADIUS * 2) / k.x, BODY_HEIGHT / k.y, (BODY_RADIUS * 2) / k.z)
     })
     MeshCollider.setCylinder(body, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
+    npc.body = body
     pointerEventsSystem.onPointerDown(
       { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: `Talk to ${npc.profile.name}`, maxDistance: CLICK_DIST } },
       () => {
-        if (dialogue.open) return // one conversation at a time
+        if (dialogue.open || npcGate.busy) return // one conversation at a time (the tutorial's included)
         const { talks, leaderboardTalk } = npc.profile
         const n = npc.visits++
         // with a leaderboard talk, every other conversation is about the board (the first is always the introduction)
