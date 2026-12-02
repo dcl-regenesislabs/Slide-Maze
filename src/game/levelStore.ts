@@ -74,7 +74,7 @@ export const tutorial = { known: false, seen: false }
 let tutorialToSave = false
 
 /**
- * Desktop language picker (the Sound & language panel): switch the UI now and save the choice with the player's
+ * Desktop language picker (the Language panel): switch the UI now and save the choice with the player's
  * progress, so it is there on the next visit (sent once the connection is ready). Phones follow the device instead.
  */
 let langToSave = -1

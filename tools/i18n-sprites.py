@@ -46,6 +46,7 @@ LABELS = {
     'top_down_view': ('Top Down View', 'Vista aérea', 'Visão de cima'),
     'sounds': ('Sounds', 'Sonido', 'Som'),
     'how_to_play': ('How to play', 'Cómo jugar', 'Como jogar'),
+    'language': ('Language', 'Idioma', 'Idioma'),
     'moves': ('MOVES', 'JUGADAS', 'JOGADAS'),
     'time': ('TIME', 'TIEMPO', 'TEMPO'),
     'level': ('LEVEL', 'NIVEL', 'NÍVEL'),
@@ -357,6 +358,46 @@ def build_pill(L, text, fixed_width=None):
     return out
 
 
+def build_language_menu(state, text, cache):
+    """New menu item: use Levels' exact pill, label styling and icon position, with a matching globe icon."""
+    L = pill_layout('menu_labeled/menu_levels', 'menu/menuitem_default', state, 'levels', 'left', cache)
+    patch, x, y, under = L['icon']
+    h, w = patch.shape[:2]
+    icon = Image.new('RGBA', (w * SS, h * SS))
+    draw = ImageDraw.Draw(icon)
+    ink = tuple(map(int, INK)) + (255,)
+    white = (255, 255, 255, 255)
+
+    def box(x0, y0, x1, y1):
+        return tuple(round(v * SS) for v in (x0, y0, x1, y1))
+
+    # A white globe with the same dark outline/shadow and visual footprint as the menu's other icons.
+    draw.ellipse(box(3, 8, w - 4, h - 3), fill=ink)
+    draw.ellipse(box(3, 3, w - 4, h - 8), fill=ink)
+    draw.ellipse(box(8, 8, w - 9, h - 13), fill=white)
+    draw.ellipse(box(18, 8, w - 19, h - 13), outline=ink, width=3 * SS)
+    cy = (8 + h - 13) / 2
+    draw.line(box(9, cy, w - 10, cy), fill=ink, width=3 * SS)
+    globe = np.array(icon.resize((w, h), Image.Resampling.LANCZOS), dtype=np.float32)
+    L['icon'] = (globe, x, y, under)
+    return build_pill(L, text, fixed_width=L['lab'].shape[1])
+
+
+def write_language_menu(cache):
+    sizes = {}
+    for lang, li in [('en', 0), *LANGS.items()]:
+        for state in ['normal', 'hover', 'pressed']:
+            rel = f'menu_labeled/menu_language_{state}'
+            out = build_language_menu(state, LABELS['language'][li], cache)
+            if lang == 'en':
+                Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), 'RGBA').save(
+                    os.path.join(REV, rel + '.png'), optimize=True)
+            else:
+                save(out, lang, rel)
+                sizes[f'i18n/{lang}/{rel}.png'] = [out.shape[1], out.shape[0]]
+    return sizes
+
+
 def build_text(rel, key, text, style_cache):
     lab = load(rel)
     sk = rel
@@ -512,6 +553,8 @@ def main():
             else:
                 save(out, lang, name)
                 sizes[f'i18n/{lang}/{name}.png'] = [out.shape[1], out.shape[0]]
+    if not check:
+        sizes.update(write_language_menu(cache))
     if check:
         for r in report:
             print(f'{r[0]:44s} width {r[1]:4d} (orig {r[2]:4d})  shape match {r[3]:.3f}  colour err {r[4]:.1f}')

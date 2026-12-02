@@ -25,14 +25,14 @@ export const EN: Record<string, string> = {
   'menu.sounds': 'Sounds',
   'menu.howToPlay': 'How to play',
 
-  // ---- sound & language panel
+  // ---- sound and language panels
   'sound.title': 'Sound',
   'sound.music': 'Music',
   'sound.effects': 'Effects',
   'sound.mute': 'Mute',
   'sound.unmute': 'Unmute',
   'lang.title': 'Language',
-  'lang.followsDevice': 'Follows the language of your Decentraland app.',
+  'lang.followsDevice': 'Your Decentraland app language is {language}. To change it, go to Profile > Settings > Language > Select language.',
 
   // ---- level code (editor levels)
   'code.title': 'LEVEL CODE',

@@ -127,6 +127,7 @@ const TopBar = () => {
 // Everything but the Options button is tucked away until it is tapped, so the corner stays clear of the phone's
 // native controls (joystick, jump) and the 3D view.
 export const options = { open: false }
+export const languagePanel = { open: false }
 const act = (fn: () => void) => () => {
   options.open = false
   fn()
@@ -210,25 +211,31 @@ const FlagChip = (props: { lang: Lang; height: number; key?: string }) => {
   )
 }
 
-// Height the language section adds to the sound panel. Phones only get a note (the app decides), and their canvas is
-// 720 tall, so that version is kept short.
-const languageSectionH = () => (followsDevice() ? S(74) : S(118))
-
 const LanguageSection = (props: { width: number }) => (
   <UiEntity uiTransform={{ width: props.width, flexDirection: 'column', margin: { top: followsDevice() ? S(8) : S(14) }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ width: '100%', height: S(42), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', pointerFilter: 'none' }}>
       <OutlineLabel value={t('lang.title')} fontSize={FS(22)} color={PAL.text} width={S(180)} height={S(30)} align="middle-left" />
-      <OutlineLabel value={LANG_NAMES[uiLang()]} fontSize={FS(18)} color={PAL.dim} width={S(180)} height={S(30)} align="middle-right" />
+      {followsDevice() ? (
+        <UiEntity uiTransform={{ width: S(220), height: S(42), flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
+          <UiEntity
+            uiTransform={{ width: Math.round(S(26) * FLAGS[uiLang()].aspect), height: S(26), margin: { right: S(8) }, pointerFilter: 'none' }}
+            uiBackground={{ texture: { src: FLAGS[uiLang()].file }, textureMode: 'stretch' }}
+          />
+          <OutlineLabel value={LANG_NAMES[uiLang()]} fontSize={FS(18)} color={PAL.dim} width={S(112)} height={S(30)} align="middle-left" />
+        </UiEntity>
+      ) : (
+        <OutlineLabel value={LANG_NAMES[uiLang()]} fontSize={FS(18)} color={PAL.dim} width={S(180)} height={S(30)} align="middle-right" />
+      )}
     </UiEntity>
     {followsDevice() ? (
       <Label
-        value={t('lang.followsDevice')}
+        value={t('lang.followsDevice', { language: LANG_NAMES[uiLang()] })}
         fontSize={FS(16)}
         font="sans-serif"
         color={PAL.dim}
         textAlign="middle-left"
         textWrap="wrap"
-        uiTransform={{ width: '100%', height: S(24) }}
+        uiTransform={{ width: '100%', height: S(86), margin: { top: S(6) } }}
       />
     ) : (
       <UiEntity uiTransform={{ width: '100%', height: S(50), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', margin: { top: S(6) }, pointerFilter: 'none' }}>
@@ -242,7 +249,7 @@ const LanguageSection = (props: { width: number }) => (
 
 const SoundPanel = () => {
   const w = S(520)
-  const h = S(380) + languageSectionH()
+  const h = S(380)
   return (
     <UiEntity
       uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
@@ -251,8 +258,21 @@ const SoundPanel = () => {
         <OutlineLabel value={t('sound.title')} fontSize={FS(28)} color={PAL.amber} width="100%" height={S(40)} />
         <VolumeSection id="music" title={t('sound.music')} width={w - S(48)} volume={music.volume} muted={music.muted} onVolume={setMusicVolume} onMute={toggleMusicMute} />
         <VolumeSection id="sfx" title={t('sound.effects')} width={w - S(48)} volume={sfx.volume} muted={sfx.muted} onVolume={setSfxVolume} onMute={toggleMute} />
-        <LanguageSection width={w - S(48)} />
         <PillButton id="close-sound" danger label={t('common.close')} width={S(140)} height={S(44)} margin={{ top: S(16) }} onClick={() => (soundPanel.open = false)} />
+      </Card>
+    </UiEntity>
+  )
+}
+
+const LanguagePanel = () => {
+  const w = S(520)
+  return (
+    <UiEntity
+      uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
+    >
+      <Card width={w} height={followsDevice() ? S(240) : S(220)} dir="column" align="center" block>
+        <LanguageSection width={w - S(48)} />
+        <PillButton id="close-language" danger label={t('common.close')} width={S(140)} height={S(44)} margin={{ top: S(16) }} onClick={() => (languagePanel.open = false)} />
       </Card>
     </UiEntity>
   )
@@ -332,6 +352,7 @@ const SideButtons = () => {
   if (!session.inLobby) items.push({ id: 'topdown', file: topDownView.on ? 'menu_labeled/menu_3d_view' : 'menu_labeled/menu_top_down_view', label: topDownView.on ? t('menu.view3d') : t('menu.topDown'), onClick: act(toggleTopDown) })
   // the sound controls live in the menu (a round button beside Options overlapped the top bar on phones)
   items.push({ id: 'sound', file: sfx.muted ? 'menu_labeled/menu_sounds_off' : 'menu_labeled/menu_sounds_on', label: t('menu.sounds'), onClick: act(() => (soundPanel.open = !soundPanel.open)) })
+  items.push({ id: 'language', file: 'menu_labeled/menu_language', label: t('lang.title'), onClick: act(() => (languagePanel.open = true)) })
   items.push({ id: 'help', file: 'menu_labeled/menu_how_to_play', label: t('menu.howToPlay'), onClick: act(openWelcome) })
   const pad = S(12)
   const panelW = itemW + pad * 2
@@ -778,7 +799,7 @@ export const completeShowing = () =>
 
 export const Hud = () => {
   // the Level Complete panel stands alone, like the other full panels: no top bar, banners or Options under it (the HUD
-  // system in index.ts closes Options and the sound panel when it shows; nothing here writes state)
+  // system in index.ts closes Options and the settings panels when it shows; nothing here writes state)
   const completeOpen = completeShowing()
   return (
     <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
@@ -788,18 +809,19 @@ export const Hud = () => {
       {session.unlocked && session.hasDoor && !session.solved && !editor.open && !session.menuOpen && !topDownView.on && <ExitBanner />}
       {session.stuck && !session.inLobby && !editor.open && !session.menuOpen && !completeOpen && <StuckPanel />}
       {Date.now() < session.toastUntil && !session.stuck && !editor.open && !session.menuOpen && !completeOpen && <ToastBanner />}
-      {/* Options stays hidden until the welcome panel is closed, so the two never show at once */}
-      {!editor.open && !welcome.open && !completeOpen && <SideButtons />}
+      {/* Options stays hidden while the welcome or settings panels are open */}
+      {!editor.open && !welcome.open && !completeOpen && !soundPanel.open && !languagePanel.open && <SideButtons />}
       {session.codeOpen && <CodePanel />}
       {soundPanel.open && <SoundPanel />}
+      {languagePanel.open && <LanguagePanel />}
       {session.menuOpen && <LevelMenu />}
       {Date.now() < session.hintUntil && !session.stuck && !session.inLobby && !session.menuOpen && !completeOpen && <HintBanner />}
       {editor.open && <EditorUI />}
       {myLevels.panelOpen && <MyLevelsPanel />}
       {completeOpen && <CompletePanel />}
-      {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && <PushPrompt />}
-      {welcome.open && !session.menuOpen && !soundPanel.open && <WelcomePanel />}
-      {!welcome.open && !session.menuOpen && !soundPanel.open && !completeOpen && <DialoguePanel />}
+      {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !languagePanel.open && <PushPrompt />}
+      {welcome.open && !session.menuOpen && !soundPanel.open && !languagePanel.open && <WelcomePanel />}
+      {!welcome.open && !session.menuOpen && !soundPanel.open && !languagePanel.open && !completeOpen && <DialoguePanel />}
     </UiEntity>
   )
 }

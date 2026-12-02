@@ -27,7 +27,7 @@ export const ES: Record<string, string> = {
   'sound.mute': 'Silenciar',
   'sound.unmute': 'Activar',
   'lang.title': 'Idioma',
-  'lang.followsDevice': 'Usa el idioma de tu app de Decentraland.',
+  'lang.followsDevice': 'El idioma de tu app de Decentraland es {language}. Para cambiarlo, ve a Profile > Settings > Language > Select language.',
 
   'code.title': 'CÓDIGO DEL NIVEL',
   'code.desc': 'Cópialo y envíalo para revisar o ajustar el nivel',

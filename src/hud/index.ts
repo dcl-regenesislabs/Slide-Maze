@@ -1,7 +1,7 @@
 import { TOP_DOWN_OVERLAY_Z, setupTopDownOverlay } from './topDownOverlay'
 import { CameraModeArea, CameraType, engine, InputAction, InputModifier, SkyboxTime, Transform, TouchScreenControls } from '@dcl/sdk/ecs'
 import { ReactEcsRenderer } from '@dcl/sdk/react-ecs'
-import { Hud, completeShowing, options } from './hud'
+import { Hud, completeShowing, options, languagePanel } from './hud'
 import { topDownView } from '../game/topDown'
 import { pushEffort, pushPrompt } from '../game/world'
 import { editor, session } from '../game/session'
@@ -79,15 +79,16 @@ export function setupHud() {
     // The Options menu lives in SideButtons, which unmounts in the editor; drop a stale open flag there so it cannot
     // keep Jump hidden after the editor is opened from the lobby terminal.
     if (editor.open) options.open = false
-    // Level Complete stands alone: Options and the sound panel close under it
+    // Level Complete stands alone: Options and the settings panels close under it
     const complete = completeShowing()
     if (complete) {
       options.open = false
       soundPanel.open = false
+      languagePanel.open = false
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || welcome.open || complete
+    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete
     session.uiOpen = panelOpen // world.ts: E does not push under a panel
 
     // --- phone touch controls ---
