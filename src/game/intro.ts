@@ -22,6 +22,7 @@ import { editor, session } from './session'
 import { levelGen, pushAssist, pushPrompt, levelGeometry, planNextPush, playView, PushPlan, topDownView, tutorialPoints } from './world'
 import { NPC_PROFILES } from './npcData'
 import { npcGate, pokeNpcTalk } from './dialogue'
+import { setNpcSolid } from './npcs'
 import { hideMarkers, placeArrow, placeRing } from './coachMarkers'
 import { mobile } from '../hud/platform'
 import { holdLevelsDoorOpen, levelsDoorFrame } from './lobbyDoors'
@@ -31,7 +32,10 @@ export const INTRO_EVERY_VISIT = false
 
 const JUNO = NPC_PROFILES.find((p) => p.id === 'juno')
 export const NPC_NAME = JUNO?.name ?? 'Juno'
-const DECIDE_FALLBACK_MS = 10000 // the server has not said whether this player has seen the intro: treat them as new
+// The loading screen waits this long at most for the server to say whether this player has seen the intro. Without an
+// answer by then the player is treated as returning (no greeting); if the answer comes later and says "new", Juno
+// greets them then, the next time they are in the lobby.
+const LOADING_CAP_MS = 2500
 
 const GREETING = [
   "Hey, you made it! I'm Juno. Our expedition came down into this frozen cave, and down here everything slides.",
@@ -204,7 +208,8 @@ interface SendOff {
 }
 
 let sendOff: SendOff | null = null
-let junoAway: { e: Entity; local: SendOff['local'] } | null = null
+let junoAway: { e: Entity; local: SendOff['local']; at: number } | null = null
+const JUNO_BACK_MS = 15000 // the player has not followed her in: she is back at her spot, the door back to normal
 
 /** The combined transform of an entity's parents (Juno sits in the Hub's "NPCs" group). */
 function parentFrame(e: Entity): SendOff['parent'] {
@@ -286,12 +291,13 @@ function startSendOff(): boolean {
   if (old !== null) removeLater.push({ e: old, at: Date.now() + 1500 })
   MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: follow })
   freeze()
+  setNpcSolid('juno', false) // she skates through, never into, the (frozen) player
   return true
 }
 
 function sendOffSystem(dt: number) {
   // she is back at her spot whenever the player is back in the lobby after going through
-  if (junoAway !== null && sendOff === null && !session.inLobby) junoBack()
+  if (junoAway !== null && sendOff === null && (!session.inLobby || (!portalTransition.active && Date.now() - junoAway.at > JUNO_BACK_MS))) junoBack()
   const s = sendOff
   if (s === null) return
   if (!session.inLobby || editor.open) {
@@ -374,7 +380,7 @@ function finishSendOff(abort: boolean) {
   if (main && (main.virtualCameraEntity === s.follow || main.virtualCameraEntity === s.doorCam)) main.virtualCameraEntity = undefined
   removeLater.push({ e: s.follow, at: Date.now() + 1500 }, { e: s.doorCam, at: Date.now() + 1500 })
   unfreeze()
-  junoAway = { e: s.e, local: s.local } // hidden inside the door until the player has gone through
+  junoAway = { e: s.e, local: s.local, at: Date.now() } // hidden inside the door until the player goes through (or a while)
   if (abort) junoBack()
 }
 
@@ -389,6 +395,7 @@ function junoBack() {
   }
   junoAway = null
   holdLevelsDoorOpen(false)
+  setNpcSolid('juno', true)
 }
 
 // ---------------------------------------------------------------- the level 1 cinematic
@@ -695,13 +702,14 @@ let decided = false
 
 /**
  * The loading screen (hud/loadingOverlay.tsx): black, with ice cubes hopping, until the server has answered (the same
- * moment `decided` turns true, or the fallback after DECIDE_FALLBACK_MS). Then it fades out and Juno greets.
+ * moment `decided` turns true, or LOADING_CAP_MS at most). Then it fades out and, for a new player, Juno greets.
  * The avatar is held still while it shows, so a new player is still in front of Juno when it lifts.
  */
 export const LOADING_FADE_MS = 600
 export const loading = { on: true, endedAt: 0 }
 const loadingFaded = () => !loading.on && Date.now() - loading.endedAt > LOADING_FADE_MS
 let isNew = false // this player has not seen the intro
+let lateAnswer = false // the loading screen gave up before the server answered: still listening for it
 let greeted = false
 let introDone = false
 let cineDone = false // the level 1 cinematic has played this visit
@@ -714,12 +722,22 @@ const startedAt = Date.now()
 function introSystem(dt: number) {
   if (loading.on) freeze() // asked every frame: the avatar may not exist on the very first ones
 
-  if (!decided && (tutorial.known || Date.now() - startedAt > DECIDE_FALLBACK_MS)) {
+  if (!decided && (tutorial.known || Date.now() - startedAt > LOADING_CAP_MS)) {
     decided = true
     loading.on = false
     loading.endedAt = Date.now()
     unfreeze()
-    isNew = !tutorial.seen || INTRO_EVERY_VISIT
+    // no answer yet: returning until the server says otherwise
+    isNew = (tutorial.known && !tutorial.seen) || INTRO_EVERY_VISIT
+    lateAnswer = !tutorial.known && !isNew
+  }
+  // a late answer: a new player after all gets the welcome, but only from the lobby (never mid-level)
+  if (lateAnswer && tutorial.known) {
+    if (tutorial.seen) lateAnswer = false
+    else if (session.inLobby && !portalTransition.active && !talk.open) {
+      lateAnswer = false
+      isNew = true
+    }
   }
 
   // the camera handback and clean-up run whatever else happens

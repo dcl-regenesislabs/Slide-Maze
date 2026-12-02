@@ -30,9 +30,18 @@ interface Npc {
   inDialogue: boolean
   talkStart: number // Date.now() when the current talk clip started
   visits: number // conversations started so far: picks the next one from `talks`
+  body: Entity | null // the cylinder that blocks walking
 }
 
 const npcs: Npc[] = []
+
+/** Solid (blocks walking) or not: the first-visit tutorial (intro.ts) turns Juno's body off while she skates past players. */
+export function setNpcSolid(id: string, solid: boolean) {
+  const npc = npcs.find((n) => n.profile.id === id)
+  if (!npc || npc.body === null) return
+  if (solid) MeshCollider.setCylinder(npc.body, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
+  else MeshCollider.deleteFrom(npc.body)
+}
 
 export function setupNpcs() {
   let tries = 0
@@ -45,7 +54,7 @@ export function setupNpcs() {
         if (npcs.some((n) => n.profile === profile)) continue
         const entity = engine.getEntityOrNullByName(profile.entityName)
         if (!entity || !Transform.has(entity)) continue
-        const npc: Npc = { profile, entity, blend: 0, inDialogue: false, talkStart: 0, visits: 0 }
+        const npc: Npc = { profile, entity, blend: 0, inDialogue: false, talkStart: 0, visits: 0, body: null }
         npcs.push(npc)
         makeClickable(npc)
       }
@@ -110,6 +119,7 @@ export function setupNpcs() {
       scale: Vector3.create((BODY_RADIUS * 2) / k.x, BODY_HEIGHT / k.y, (BODY_RADIUS * 2) / k.z)
     })
     MeshCollider.setCylinder(body, 0.5, 0.5, ColliderLayer.CL_PHYSICS)
+    npc.body = body
     pointerEventsSystem.onPointerDown(
       { entity: hit, opts: { button: InputAction.IA_POINTER, hoverText: `Talk to ${npc.profile.name}`, maxDistance: CLICK_DIST } },
       () => {

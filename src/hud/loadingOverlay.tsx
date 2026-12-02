@@ -70,7 +70,7 @@ const LoadingOverlay = () => {
         })}
       </UiEntity>
       <UiEntity uiTransform={{ width: S(300), height: S(56), margin: { top: S(22) }, pointerFilter: 'none' }}>
-        {/* Lilita One, the UI's lettering, baked into sprites (Labels only have the system fonts): one per dot count */}
+        {/* Lilita One, the UI's lettering, baked into sprites (Labels only have the system fonts): one per dot count (1 to 3) */}
         <UiEntity
           uiTransform={{ width: S(300), height: S(56), pointerFilter: 'none' }}
           uiBackground={{ texture: { src: `${REV}labels/loading_ice_${n}.png` }, textureMode: 'stretch' }}
