@@ -3,7 +3,7 @@ import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { loading, LOADING_FADE_MS } from '../game/intro'
 import { S } from './theme'
-import { REV } from './sprites'
+import { REV, localSprite } from './sprites'
 
 // The loading screen shown until the server answers (game/intro.ts owns `loading`): black, with a row of ice cubes that
 // hop one after another, squash when they land and cast a little shadow, over "Loading the ice...". It fades out once the
@@ -32,9 +32,8 @@ const LoadingOverlay = () => {
   const size = S(46)
   const gap = S(22)
   const rise = S(40)
-  // three characters always (dots, then spaces), so the centred line does not jump as the dots count up
+  // Each dot frame has the same canvas and lettering baseline so the line does not jump.
   const n = 1 + (Math.floor(t * 2.5) % 3)
-  const dots = '.'.repeat(n) + ' '.repeat(3 - n)
   return (
     <UiEntity
       uiTransform={{ width: '100%', height: '100%', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', opacity: Math.max(0, fade), pointerFilter: 'block' }}
@@ -73,7 +72,7 @@ const LoadingOverlay = () => {
         {/* Lilita One, the UI's lettering, baked into sprites (Labels only have the system fonts): one per dot count (1 to 3) */}
         <UiEntity
           uiTransform={{ width: S(300), height: S(56), pointerFilter: 'none' }}
-          uiBackground={{ texture: { src: `${REV}labels/loading_ice_${n}.png` }, textureMode: 'stretch' }}
+          uiBackground={{ texture: { src: `${REV}${localSprite(`labels/loading_ice_${n}.png`)}` }, textureMode: 'stretch' }}
         />
       </UiEntity>
     </UiEntity>

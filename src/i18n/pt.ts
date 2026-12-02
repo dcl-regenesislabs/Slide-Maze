@@ -77,6 +77,28 @@ export const PT: Record<string, string> = {
   'welcome.slide': 'No gelo ele continua deslizando até bater em algo.',
   'welcome.goal': 'Leve-o até a <b>placa brilhante</b> com o <b>menor número de jogadas</b> possível!',
 
+  // ---- first-visit tutorial
+  'intro.greet.1': "Oi, você chegou! Sou Juno. Nossa expedição veio até esta caverna congelada, e aqui embaixo tudo desliza.",
+  'intro.greet.2': "A caverna está cheia de labirintos de gelo. Vou mostrar como funcionam.",
+  'intro.greet.3': "Vou abrir a porta de NÍVEIS para você. Nos vemos lá dentro!",
+  'intro.shot.1': "Este é seu primeiro labirinto. Deixe-me mostrar tudo!",
+  'intro.shot.2': "Este é um bloco de gelo. Empurre-o e ele deslizará até algo pará-lo.",
+  'intro.shot.3': "Você precisa empurrar o bloco até esta placa no chão.",
+  'intro.shot.4': "Cubra a placa e a saída se abrirá. Passe por ela para terminar o nível!",
+  'intro.shot.5': "Sua vez! Vamos empurrar esse bloco juntos.",
+  'intro.coach.nice': "Muito bem! Você está quase terminando.",
+  'intro.coach.topDown': "Psst... você também pode mudar para a visão de cima em Opções para ver todo o labirinto assim!",
+  'intro.coach.exit': "Você conseguiu! A saída está aberta. Agora passe pela porta para terminar o nível.",
+  'intro.coach.stuck': "Ops! Esse bloco não consegue mais chegar à placa. Aperte Reiniciar e tente novamente.",
+  'intro.coach.topDownPush': "Toque no bloco brilhante e depois na seta que aponta para longe do ponto brilhante.",
+  'intro.coach.ready': "É esse o lugar! Agora {pushHow} para empurrar o bloco.",
+  'intro.coach.push1': "Vamos empurrar o bloco! Aproxime-se do ponto brilhante junto a ele.",
+  'intro.coach.push2': "Agora empurre-o mais uma vez, até a placa! Aproxime-se do ponto brilhante.",
+  'intro.pushHow.mobile': "toque no botão do cubo",
+  'intro.pushHow.desktop': "aperte E",
+  'intro.ok': "OK",
+  'intro.letsGo': "Vamos!",
+
   'lobby.signLevels': 'NÍVEIS',
   'npc.talkTo': 'Falar com {name}',
 

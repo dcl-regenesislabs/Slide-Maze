@@ -77,6 +77,28 @@ export const ES: Record<string, string> = {
   'welcome.slide': 'Sobre el hielo sigue deslizándose hasta que choca con algo.',
   'welcome.goal': '¡Llévalo a la <b>placa brillante</b> en la <b>menor cantidad de jugadas</b> posible!',
 
+  // ---- first-visit tutorial
+  'intro.greet.1': "¡Hola, lo lograste! Soy Juno. Nuestra expedición llegó a esta cueva helada, y aquí abajo todo se desliza.",
+  'intro.greet.2': "La cueva está llena de laberintos de hielo. Te mostraré cómo funcionan.",
+  'intro.greet.3': "Te abriré la puerta de NIVELES. ¡Nos vemos adentro!",
+  'intro.shot.1': "Este es tu primer laberinto. ¡Déjame mostrártelo!",
+  'intro.shot.2': "Este es un bloque de hielo. Empújalo y se deslizará hasta que algo lo detenga.",
+  'intro.shot.3': "Tienes que empujar el bloque hasta esta placa en el suelo.",
+  'intro.shot.4': "Cubre la placa y se abrirá la salida. ¡Atraviésala para terminar el nivel!",
+  'intro.shot.5': "¡Tu turno! Empujemos ese bloque juntos.",
+  'intro.coach.nice': "¡Muy bien! Ya casi terminas.",
+  'intro.coach.topDown': "Psst... también puedes cambiar a la vista aérea desde Opciones para ver todo el laberinto así.",
+  'intro.coach.exit': "¡Lo lograste! La salida está abierta. Ahora cruza la puerta para terminar el nivel.",
+  'intro.coach.stuck': "¡Ups! Ese bloque ya no puede llegar a la placa. Pulsa Reiniciar e inténtalo de nuevo.",
+  'intro.coach.topDownPush': "Toca el bloque brillante y luego la flecha que apunta en dirección contraria al punto brillante.",
+  'intro.coach.ready': "¡Ese es el lugar! Ahora {pushHow} para empujar el bloque.",
+  'intro.coach.push1': "¡Empuja el bloque! Acércate al punto brillante junto a él.",
+  'intro.coach.push2': "¡Ahora empújalo una vez más, sobre la placa! Acércate al punto brillante.",
+  'intro.pushHow.mobile': "toca el botón del cubo",
+  'intro.pushHow.desktop': "pulsa E",
+  'intro.ok': "Aceptar",
+  'intro.letsGo': "¡Vamos!",
+
   'lobby.signLevels': 'NIVELES',
   'npc.talkTo': 'Hablar con {name}',
 

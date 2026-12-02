@@ -88,6 +88,28 @@ export const EN: Record<string, string> = {
   'welcome.slide': 'On the ice it keeps sliding until it hits something.',
   'welcome.goal': 'Get it onto the <b>glowing plate</b> in as <b>few moves</b> as you can!',
 
+  // ---- first-visit tutorial
+  'intro.greet.1': "Hey, you made it! I'm Juno. Our expedition came down into this frozen cave, and down here everything slides.",
+  'intro.greet.2': "The cave is full of icy mazes. I'll show you how they work.",
+  'intro.greet.3': "I'll open the LEVELS door for you. Meet me inside!",
+  'intro.shot.1': "This is your first maze. Let me show you around!",
+  'intro.shot.2': "This is an ice block. Push it and it slides until something stops it.",
+  'intro.shot.3': "You need to push the block onto this plate on the ground.",
+  'intro.shot.4': "Cover the plate and the exit opens. Walk through it to finish the level!",
+  'intro.shot.5': "Your turn! Let's push that block together.",
+  'intro.coach.nice': "Very good! You're almost done.",
+  'intro.coach.topDown': "Psst... you can also switch to the top-down view from Options, to see the whole maze like this!",
+  'intro.coach.exit': "You did it! The exit is open. Now walk through the door to finish the level.",
+  'intro.coach.stuck': "Oops! That block can't reach the plate anymore. Press Restart and try again.",
+  'intro.coach.topDownPush': "Tap the glowing block, then the arrow that points away from the glowing spot.",
+  'intro.coach.ready': "That's the spot! Now {pushHow} to push the block.",
+  'intro.coach.push1': "Go push the block! Walk up to the glowing spot against it.",
+  'intro.coach.push2': "Now push it once more, onto the plate! Walk up to the glowing spot.",
+  'intro.pushHow.mobile': "tap the cube button",
+  'intro.pushHow.desktop': "press E",
+  'intro.ok': "OK",
+  'intro.letsGo': "Let's go!",
+
   // ---- lobby
   'lobby.signLevels': 'LEVELS',
   'npc.talkTo': 'Talk to {name}',

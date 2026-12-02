@@ -47,6 +47,7 @@ LABELS = {
     'sounds': ('Sounds', 'Sonido', 'Som'),
     'how_to_play': ('How to play', 'Cómo jugar', 'Como jogar'),
     'language': ('Language', 'Idioma', 'Idioma'),
+    'loading_ice': ('Loading the ice', 'Cargando el hielo', 'Carregando o gelo'),
     'moves': ('MOVES', 'JUGADAS', 'JOGADAS'),
     'time': ('TIME', 'TIEMPO', 'TEMPO'),
     'level': ('LEVEL', 'NIVEL', 'NÍVEL'),
@@ -398,6 +399,34 @@ def write_language_menu(cache):
     return sizes
 
 
+def write_loading_sprites(cache):
+    """Keep the original fixed canvas and baseline across the three animated dot frames."""
+    lab = load('labels/loading_ice_3')
+    h, w = lab.shape[:2]
+    original = LABELS['loading_ice'][0] + '...'
+    st = fit_style(lab, original, fill_colour(lab))
+    sizes = {}
+    for lang, li in LANGS.items():
+        text = LABELS['loading_ice'][li]
+        full, _, _ = letter(text + '...', st)
+        k = min(1, (w - 16) / full.shape[1], (h - 8) / full.shape[0])
+        fitted = Style(st.size * k, st.track * k, st.outline, st.shadow, st.fill)
+        full, _, _ = letter(text + '...', fitted)
+        # Account for the fixed-width lettering outline after shrinking the font.
+        while full.shape[1] > w - 10 or full.shape[0] > h - 6:
+            fitted.size *= 0.98
+            fitted.track *= 0.98
+            full, _, _ = letter(text + '...', fitted)
+        x, y = (w - full.shape[1]) // 2, (h - full.shape[0]) // 2
+        for n in (1, 2, 3):
+            img, _, _ = letter(text + '.' * n, fitted)
+            out = over(np.zeros_like(lab), img, x, y)
+            rel = f'labels/loading_ice_{n}'
+            save(out, lang, rel)
+            sizes[f'i18n/{lang}/{rel}.png'] = [w, h]
+    return sizes
+
+
 def build_text(rel, key, text, style_cache):
     lab = load(rel)
     sk = rel
@@ -555,6 +584,7 @@ def main():
                 sizes[f'i18n/{lang}/{name}.png'] = [out.shape[1], out.shape[0]]
     if not check:
         sizes.update(write_language_menu(cache))
+        sizes.update(write_loading_sprites(cache))
     if check:
         for r in report:
             print(f'{r[0]:44s} width {r[1]:4d} (orig {r[2]:4d})  shape match {r[3]:.3f}  colour err {r[4]:.1f}')

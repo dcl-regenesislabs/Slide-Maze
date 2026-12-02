@@ -1,7 +1,7 @@
 // UI localization (English, Spanish, Portuguese), the same pattern as marsh-colony and wordcubes:
 //   * phones follow the Decentraland app's language (the scene reads it, and hears when it changes);
 //   * desktop uses the language picked in the Language panel, saved on the server with the player's progress, and
-//     the Explorer's language until one is picked.
+//     the Explorer's language until one is picked (today desktop Explorers report English).
 // Text: t('key', { args }) from the dictionaries in en.ts / es.ts / pt.ts ({name} placeholders; a missing key falls back
 // to English, then to the key itself). Sprites with a baked label have localized copies in
 // assets/images/revamp/i18n/<lang>/ (tools/i18n-sprites.py); hud/sprites.tsx swaps them in, see localSprite().
@@ -56,8 +56,7 @@ export function t(key: string, args: Args = {}): string {
  * The sprite to draw for `file` (a path under assets/images/revamp/) in the UI language: a sprite with a baked label
  * has localized copies in i18n/<lang>/ (tools/i18n-sprites.py), used when the language has one; others are shared.
  */
-export function localSprite(file: string): string {
-  const lang = uiLang()
+export function localSprite(file: string, lang: Lang = uiLang()): string {
   if (lang === 'en') return file
   const loc = `i18n/${lang}/${file}`
   return SPRITE_SIZE_I18N[loc] ? loc : file
