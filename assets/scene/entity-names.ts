@@ -126,6 +126,7 @@ export enum EntityNames {
   Ice_Tile_9 = "Ice Tile 9",
   LEADERBOARD_Sign = "LEADERBOARD Sign",
   Leaderboard_Board = "Leaderboard Board",
+  Leaderboard_glb = "Leaderboard.glb",
   Lobby = "Lobby",
   Lobby_Ceiling = "Lobby Ceiling",
   Lobby_Crystals = "Lobby Crystals",
