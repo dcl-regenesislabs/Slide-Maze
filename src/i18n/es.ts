@@ -101,6 +101,7 @@ export const ES: Record<string, string> = {
 
   'lobby.signLevels': 'NIVELES',
   'lobby.signCommunity': 'COMUNIDAD',
+  'lobby.signLeaderboard': 'RANKING',
   // ---- community selector
   'community.title': "NIVELES DE LA COMUNIDAD",
   'community.top': "Los 10 más votados",

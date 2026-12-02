@@ -113,6 +113,7 @@ export const EN: Record<string, string> = {
   // ---- lobby
   'lobby.signLevels': 'LEVELS',
   'lobby.signCommunity': 'COMMUNITY',
+  'lobby.signLeaderboard': 'LEADERBOARD',
   // ---- community selector
   'community.title': "COMMUNITY LEVELS",
   'community.top': "Top 10 most liked",

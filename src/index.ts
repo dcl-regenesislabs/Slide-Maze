@@ -9,6 +9,7 @@ import { setupCommunitySelector } from './game/communitySelector'
 import { setupLobbyDoors } from './game/lobbyDoors'
 import { setupSoloArea } from './game/soloArea'
 import { setupLobbyBoard } from './game/lobbyBoard'
+import { setupLobbySignage } from './game/lobbySignage'
 import { setupLobbyPenguin } from './game/lobbyPenguin'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
@@ -29,6 +30,7 @@ export async function main() {
   setupWorld()
   setupCommunitySelector()
   setupLobbyDoors()
+  setupLobbySignage()
   setupLobbyBoard()
   setupNpcs()
   setupLobbyPenguin()
