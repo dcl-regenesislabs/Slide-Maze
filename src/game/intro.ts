@@ -750,7 +750,7 @@ function introSystem(dt: number) {
   // a late answer: a new player after all gets the welcome, but only from the lobby (never mid-level)
   if (lateAnswer && tutorial.known) {
     if (tutorial.seen) lateAnswer = false
-    else if (session.inLobby && !portalTransition.active && !talk.open) {
+    else if (session.inLobby && !session.communityOpen && !portalTransition.active && !talk.open) {
       lateAnswer = false
       isNew = true
     }
@@ -767,7 +767,7 @@ function introSystem(dt: number) {
   if (greetCam !== null && sendOff === null && (!talk.open || talk.cinematic || talk.coach)) unframeNpc()
   sendOffSystem(dt)
   // while Juno talks in our box, her own "Talk to Juno" dialogue stays shut
-  npcGate.busy = talk.open || loading.on || sendOff !== null || junoAway !== null
+  npcGate.busy = session.communityOpen || talk.open || loading.on || sendOff !== null || junoAway !== null
   if (talk.open && !talk.coach && talk.lineAt > lastPoke) {
     lastPoke = talk.lineAt
     pokeNpcTalk('juno')
@@ -793,7 +793,7 @@ function introSystem(dt: number) {
     return
   }
 
-  if (!decided || !isNew || introDone || editor.open) return
+  if (!decided || !isNew || introDone || editor.open || session.communityOpen) return
 
   // the welcome: once per visit, as soon as the loading screen has gone (Juno is the first thing a new player sees)
   if (session.inLobby && !greeted && !portalTransition.active && loadingFaded() && juno() !== null) {

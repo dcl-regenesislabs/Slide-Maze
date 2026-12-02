@@ -2,8 +2,8 @@
 // player comes close the runes light up and the doors swing open; walk away and they close and go dark again. Walking into
 // the open doorway does the door's job:
 //   Levels           -> the first unfinished level (regular play)
-//   Community levels -> levels made by the community   } both out of the game for now (ENABLED below): their doors stay
-//   Editor           -> the level editor                } shut, dark and solid, and their signs are removed
+//   Community levels -> public level selector
+//   Editor           -> disabled for now (ENABLED below): the door stays shut, dark and solid
 //
 // Finding the doors: by entity name ('Door Levels', 'Door Community Levels', 'Door Editor'), otherwise the three ExitDoor.glb
 // entities standing at ground level, left to right (west to east: community, levels, editor). The doors' own placement and
@@ -13,6 +13,7 @@ import { Animator, ColliderLayer, engine, Entity, GltfContainer, MeshCollider, T
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { exitGlow } from './doorGlow'
 import { openEditor } from './editor'
+import { openCommunitySelector } from './communitySelector'
 import { LOBBY_CENTRE } from './lobby'
 import { progress, session } from './session'
 import { loadLevel } from './world'
@@ -33,10 +34,10 @@ const OPEN_TIME = 1 // length of the DoorOpen clip in ExitDoor.glb
 type Role = 'levels' | 'community' | 'editor'
 const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Community Levels', editor: 'Door Editor' }
 /** Which doors work. The others are kept as scenery: shut, dark, blocking, and with no sign over them. */
-const ENABLED: Record<Role, boolean> = { levels: true, community: false, editor: false }
+const ENABLED: Record<Role, boolean> = { levels: true, community: true, editor: false }
 const SIGNS: Record<Role, string> = { levels: 'Sign Levels', community: 'Sign Community Levels', editor: 'Sign Editor' }
 /** What each working door's sign says (a text key; the Hub's own text is replaced so it follows the UI language). */
-const SIGN_TEXT: Partial<Record<Role, string>> = { levels: 'lobby.signLevels' }
+const SIGN_TEXT: Partial<Record<Role, string>> = { levels: 'lobby.signLevels', community: 'lobby.signCommunity' }
 
 interface LobbyDoor {
   role: Role
@@ -59,7 +60,7 @@ const actions: Record<Role, () => void | Promise<unknown>> = {
     const next = progress.findIndex((level) => !level.done)
     return loadLevel(next < 0 ? 0 : next)
   },
-  community: () => {}, // not built yet
+  community: openCommunitySelector,
   editor: () => openEditor()
 }
 
@@ -211,7 +212,7 @@ function lobbyDoorSystem(dt: number) {
       st.speed = -1 // the clip plays backwards
       st.shouldReset = false
     }
-    if (session.inLobby && d.inside && !d.used && d.open >= 1 && !portalTransition.active) {
+    if (session.inLobby && !session.communityOpen && d.inside && !d.used && d.open >= 1 && !portalTransition.active) {
       d.used = true
       beginPortalTransition(actions[d.role])
     }

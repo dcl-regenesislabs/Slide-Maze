@@ -13,6 +13,8 @@ import { BTN, Digits, FramedSprite, Img, NineBg, REV, Sparkles, TILE, sizeOf } f
 import { UiTextureWarmer } from './textureWarmer'
 import { WelcomePanel, openWelcome, welcome } from './welcome'
 import { DialoguePanel } from './dialogue'
+import { CommunitySelectorUI } from './communityPanel'
+import { returnToCommunity } from '../game/communitySelector'
 import { PushPrompt } from './pushPrompt'
 import { NpcDialog } from './npcDialog'
 import { coachWantsPush, talk } from '../game/intro'
@@ -370,7 +372,7 @@ const SideButtons = () => {
         pointerFilter: 'none'
       }}
     >
-      {EDITOR_ENABLED && editorAvailable() && !session.inLobby && session.levelIndex < 0 ? (
+      {EDITOR_ENABLED && editorAvailable() && !session.inLobby && session.levelIndex < 0 && session.communityLevelId === null ? (
         <PillButton id="back-to-editor" label={t('common.backToEditor')} width={S(190)} height={h} accent onClick={act(openEditor)} margin={m} />
       ) : null}
       <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
@@ -478,6 +480,7 @@ const CompletePanel = () => {
   const width = S(640)
   const height = S(300) + (session.levelIndex >= 0 && session.runScore > 0 ? S(48) : 0)
   const custom = session.levelIndex < 0
+  const communityRun = session.communityLevelId !== null
   const best = custom ? null : progress[session.levelIndex]
   const newBest = !best || session.moves === best.bestMoves
   const scored = !custom && session.runScore > 0
@@ -521,7 +524,9 @@ const CompletePanel = () => {
         ) : null}
         {scored ? <UiEntity uiTransform={{ height: S(12), pointerFilter: 'none' }} /> : null}
         <UiEntity uiTransform={{ flexDirection: 'row', height: S(50), pointerFilter: 'none' }}>
-          {custom ? (
+          {communityRun ? (
+            <PillButton id="back-community" label={t('community.browse')} width={S(200)} height={S(46)} accent onClick={returnToCommunity} margin={{ right: S(12) }} />
+          ) : custom && EDITOR_ENABLED ? (
             <PillButton id="back-edit" label={t('common.backToEditor')} width={S(200)} height={S(46)} accent onClick={openEditor} margin={{ right: S(12) }} />
           ) : null}
           {hasNextLevel() ? (
@@ -800,6 +805,7 @@ export const completeShowing = () =>
   !session.menuOpen
 
 export const Hud = () => {
+  if (session.communityOpen) return <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}><UiTextureWarmer/><CommunitySelectorUI/></UiEntity>
   // the Level Complete panel stands alone, like the other full panels: no top bar, banners or Options under it (the HUD
   // system in index.ts closes Options and the settings panels when it shows; nothing here writes state)
   const completeOpen = completeShowing()
