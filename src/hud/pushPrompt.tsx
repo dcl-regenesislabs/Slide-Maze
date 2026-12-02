@@ -21,7 +21,7 @@ export const PushPrompt = () => {
   const coach = coachWantsPush() && talk.open
   const k = coach ? 1 + 0.08 * (0.5 - 0.5 * Math.cos((Date.now() / 1000) * Math.PI * 2 * 1.3)) : 1
   const h = Math.round(S(56) * k)
-  const bottom = coach ? S(mobile() ? 112 : 196) : S(mobile() ? 150 : 110)
+  const bottom = coach ? S(mobile() ? 170 : 214) : S(mobile() ? 150 : 110) // the coach's panel (hud/npcDialog.tsx) tops out near S(198), x0.78 on a phone
   return (
     <UiEntity
       uiTransform={{

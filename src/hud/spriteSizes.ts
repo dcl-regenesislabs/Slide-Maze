@@ -81,7 +81,6 @@ export const SPRITE_SIZE: Record<string, [number, number]> = {
   'labels/loading_ice_1.png': [649, 122],
   'labels/loading_ice_2.png': [649, 122],
   'labels/loading_ice_3.png': [649, 122],
-  'labels/name_juno.png': [239, 133],
   'level_tiles/example_tile_completed_3.png': [216, 228],
   'level_tiles/example_tile_current.png': [216, 228],
   'level_tiles/example_tile_new.png': [216, 228],

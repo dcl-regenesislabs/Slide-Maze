@@ -4,7 +4,8 @@
 import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, PointerEvents, PointerEventType, pointerEventsSystem, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { copyToClipboard, movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
-import { FX_COLORS, clearFx, confetti, dust, holeBurst, plateOn, setupFx, stopBurst, trail, windStreak } from './fx'
+import { cameraShake } from './cameraShake'
+import { FX_COLORS, clearFx, confetti, dust, holeBurst, plateOn, setupFx, stopBurst, trail, windStreak, iceSpray } from './fx'
 import { buildCave, buildLevelLights } from './cave'
 import { iceModel, slabEntity, SNOW_MODELS, snowModel, stoneModel } from './tiles'
 import { buildCeiling, buildCrystals, buildWallRing, ringAround } from './wallRing'
@@ -1292,6 +1293,7 @@ function slideSystem(dt: number) {
     if (k >= 1) rt.fills.splice(i, 1)
   }
 
+  if (!rt.slide || rt.slide.travelled >= rt.slide.total) iceSpray(null) // stopped (or falling, or filling a pit)
   if (!rt.slide) return
   const s = rt.slide
   const t = Transform.getMutable(rt.blocks[s.index])
@@ -1314,6 +1316,7 @@ function slideSystem(dt: number) {
       s.nextArrow++
       playSfx(SFX.arrow)
     }
+    if (len > 0) iceSpray(t.position, (b.x - a.x) / len, (b.z - a.z) / len, FLOOR_TOP, BLOCK_SIZE / 2)
     s.trailT += dt
     if (s.trailT > 0.04 && len > 0) {
       s.trailT = 0
@@ -1351,6 +1354,7 @@ function slideSystem(dt: number) {
     dust(s.to.x, FLOOR_TOP + 0.1, s.to.z, 10, FX_AMBER)
     stopBurst(s.to.x, FLOOR_TOP, s.to.z)
     playSfx(SFX.stop)
+    cameraShake(0.6, s.to) // it settles into the pit with a thud
     finishSlide(s.after, false)
     return
   }
@@ -1358,6 +1362,8 @@ function slideSystem(dt: number) {
   finishSlide(s.after, true)
   stopBurst(s.to.x, FLOOR_TOP, s.to.z)
   playSfx(s.snow ? SFX.snow : SFX.stop)
+  // the slam: a subtle shake (softer when it ploughs into snow)
+  cameraShake(s.snow ? 0.35 : 1, s.to)
 }
 
 /** Common end of a slide: adopt the new state, update plates, and check for the win. */

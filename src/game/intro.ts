@@ -16,6 +16,7 @@
 
 import { engine, Entity, InputAction, InputModifier, inputSystem, MainCamera, PointerEventType, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { isStateSyncronized } from '@dcl/sdk/network'
 import { markTutorialSeen, tutorial } from './levelStore'
 import { portalTransition } from './portalTransition'
 import { editor, session } from './session'
@@ -30,12 +31,18 @@ import { holdLevelsDoorOpen, levelsDoorFrame } from './lobbyDoors'
 /** Testing: greet and play the cinematic on every visit, even for a player the server says has seen them. Keep false when shipping. */
 export const INTRO_EVERY_VISIT = false
 
-const JUNO = NPC_PROFILES.find((p) => p.id === 'juno')
-export const NPC_NAME = JUNO?.name ?? 'Juno'
-// The loading screen waits this long at most for the server to say whether this player has seen the intro. Without an
-// answer by then the player is treated as returning (no greeting); if the answer comes later and says "new", Juno
-// greets them then, the next time they are in the lobby.
-const LOADING_CAP_MS = 2500
+export const JUNO = NPC_PROFILES.find((p) => p.id === 'juno')
+// The loading screen (hud/loadingOverlay.tsx) stays up while the scene is not connected to the server, and lifts once it is.
+// - Timing counts from the first frame the player is in the scene, not from when the code loaded: in production the code
+//   starts while the explorer's own loading screen still covers everything, so a timer from load ran out unseen.
+// - It always shows LOADING_MIN_MS, even when everything is ready at once.
+// - No time limit on the connection: the server only sleeps while the scene is empty (a cold wake takes ~15 s), and a
+//   server that never answers is broken, so the game stays behind the black screen rather than start without it.
+// - Connected, it waits ANSWER_WAIT_MS at most for "has this player seen the intro". Without the answer by then the
+//   player is treated as returning (no greeting); if it comes later and says "new", Juno greets them then, in the lobby.
+//   (The answer can lag the connection by up to 10 s for a player whose name has not loaded, see levelStore.ts.)
+const LOADING_MIN_MS = 1500
+const ANSWER_WAIT_MS = 2500
 
 const GREETING = [
   "Hey, you made it! I'm Juno. Our expedition came down into this frozen cave, and down here everything slides.",
@@ -702,7 +709,7 @@ let decided = false
 
 /**
  * The loading screen (hud/loadingOverlay.tsx): black, with ice cubes hopping, until the server has answered (the same
- * moment `decided` turns true, or LOADING_CAP_MS at most). Then it fades out and, for a new player, Juno greets.
+ * moment `decided` turns true, see the timings above). Then it fades out and, for a new player, Juno greets.
  * The avatar is held still while it shows, so a new player is still in front of Juno when it lifts.
  */
 export const LOADING_FADE_MS = 600
@@ -717,12 +724,17 @@ let lastPoke = 0 // talk.lineAt of the last line Juno animated
 let greetIn = -1 // seconds until the welcome opens, -1 = not counting
 let cineIn = -1
 let lastGen = -1
-const startedAt = Date.now()
+let inSceneAt = 0 // Date.now() of the first frame with the player in the scene
+let connectedAt = 0 // Date.now() when the server connection was first seen
 
 function introSystem(dt: number) {
   if (loading.on) freeze() // asked every frame: the avatar may not exist on the very first ones
 
-  if (!decided && (tutorial.known || Date.now() - startedAt > LOADING_CAP_MS)) {
+  if (inSceneAt === 0 && Transform.has(engine.PlayerEntity) && Transform.has(engine.CameraEntity)) inSceneAt = Date.now()
+  const shown = inSceneAt === 0 ? 0 : Date.now() - inSceneAt
+  if (connectedAt === 0 && isStateSyncronized()) connectedAt = Date.now()
+  const ready = tutorial.known || (connectedAt > 0 && Date.now() - connectedAt > ANSWER_WAIT_MS)
+  if (!decided && shown > LOADING_MIN_MS && ready) {
     decided = true
     loading.on = false
     loading.endedAt = Date.now()
