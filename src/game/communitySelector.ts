@@ -7,7 +7,7 @@ import { room } from '../shared/messages'
 import { normalizeCommunityQuery, COMMUNITY_PAGE_SIZE, CommunityDetail, CommunityPage, CommunitySummary, CommunityVote, parseCommunityCode, validId, validVote } from '../shared/community'
 import { cleanName } from '../shared/names'
 import { Level } from './grid'
-import { PREVIEW_CAMERA, PREVIEW_CENTER, PREVIEW_FOV, clearPreview, closePreviewStage, openPreviewStage, previewStatus, setupCommunityPreview, showPreview } from './communityPreview'
+import { PREVIEW_CAMERA, PREVIEW_CENTER, PREVIEW_FOV, clearPreview, closePreviewStage, openPreviewStage, previewStatus, setPreviewWaiting, setupCommunityPreview, showPreview } from './communityPreview'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { editor, session } from './session'
 import { closeDialogue } from './dialogue'
@@ -125,13 +125,13 @@ function requestCommunityPage(query: string, offset: number) {
   community.index=0
   community.total=0
   community.loadingPage=true
+  setPreviewWaiting(true)
   community.loadingDetail=false
   community.randomizing=false
   community.error=''
   selectedLevel=null
   community.detail=null
   pendingDetail=null
-  clearPreview()
   const q=community.query
   pendingPage=request(id=>room.send('requestCommunityPage',{request:id,query:q,offset}))
   transmit(pendingPage)
@@ -154,12 +154,13 @@ function requestDetail(direction: number) {
   selectedLevel=null
   community.detail=null
   community.loadingDetail=true
+  setPreviewWaiting(true)
   community.error=''
   pendingDetail={...request(id=>room.send('requestCommunityLevel',{request:id,id:selected.id})), mode:'detail',expected:selected.id,direction}
   transmit(pendingDetail)
 }
 export function cycleCommunity(direction: -1 | 1) {
-  if(community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active||community.items.length<2)return
+  if(community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active||(!previewStatus.ready&&community.error!=='detail')||community.items.length<2)return
   community.index=(community.index+direction+community.items.length)%community.items.length
   requestDetail(direction)
 }
@@ -188,6 +189,7 @@ export function randomCommunity() {
   if(!session.communityOpen||community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active)return
   const exclude=selectedCommunity()?.id??''
   community.randomizing=true
+  setPreviewWaiting(true)
   community.error=''
   pendingDetail={...request(id=>room.send('requestRandomCommunity',{request:id,exclude})),mode:'random',expected:'',direction:0}
   transmit(pendingDetail)
@@ -234,7 +236,8 @@ export function setupCommunitySelector() {
       community.total=page.total
       community.index=0
       if(community.items.length)requestDetail(0)
-    }catch{community.error='page'}
+      else clearPreview()
+    }catch{community.error='page';setPreviewWaiting(false)}
   })
   room.onMessage('communityLevel',data=>{
     if(!session.communityOpen||pendingDetail?.id!==data.request)return
@@ -251,7 +254,7 @@ export function setupCommunitySelector() {
       community.detail=detail
       selectedLevel=level
       showPreview(level,p.direction)
-    }catch{community.error=p.mode}
+    }catch{community.error=p.mode;setPreviewWaiting(false)}
   })
   room.onMessage('communityVote',data=>{
     if(!session.communityOpen||pendingVote?.id!==data.request)return
@@ -270,10 +273,10 @@ export function setupCommunitySelector() {
     if(!session.communityOpen)return
     freeze()
     transmit(pendingPage);transmit(pendingDetail);transmit(pendingVote)
-    if(expire(pendingPage)){pendingPage=null;community.loadingPage=false;community.error='page'}
+    if(expire(pendingPage)){pendingPage=null;community.loadingPage=false;community.error='page';setPreviewWaiting(false)}
     if(expire(pendingDetail)){
       const mode=pendingDetail!.mode
-      pendingDetail=null;community.loadingDetail=false;community.randomizing=false;community.error=mode
+      pendingDetail=null;community.loadingDetail=false;community.randomizing=false;community.error=mode;setPreviewWaiting(false)
     }
     if(expire(pendingVote)){pendingVote=null;community.voting=false;community.error='vote'}
   },5,'sm-community-selector')

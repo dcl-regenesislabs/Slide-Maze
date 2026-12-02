@@ -21,6 +21,7 @@ import { coachWantsPush, talk } from '../game/intro'
 import { toggleTopDown, topDownView } from '../game/topDown'
 import { LANGS, LANG_NAMES, Lang, followsDevice, t, uiLang } from '../i18n'
 import { chooseLanguage } from '../game/levelStore'
+import { mobile } from './platform'
 
 const hexBad = Color4.create(1, 0.54, 0.48, 1)
 
@@ -89,7 +90,8 @@ const totalPoints = () => progress.reduce((sum, p) => sum + p.bestScore, 0)
 const spacedDigits = (n: number) => `${n}`.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 
 /** The level-name pill grows with the name (translated names run longer than the English ones). */
-const nameWidth = (name: string) => Math.max(S(220), Math.round(name.length * FS(22) * 0.56) + S(28))
+const nameWidth = (name: string) => Math.min(S(mobile()?178:270), Math.max(S(mobile()?150:190), Math.round(name.length * FS(22) * 0.56) + S(28)))
+const hudName = (name: string) => name.length > (mobile()?18:27) ? name.slice(0,mobile()?17:26)+'…' : name
 
 let lastMoves = 0
 let lastPoints = -1
@@ -107,8 +109,8 @@ const TopBar = () => {
     <UiEntity
       uiTransform={{
         positionType: 'absolute',
-        position: { top: S(10), left: 0 },
-        width: '100%',
+        position: { top: S(10), left: '30%' },
+        width: '55%',
         height: S(60),
         flexDirection: 'row',
         justifyContent: 'center',
@@ -116,14 +118,14 @@ const TopBar = () => {
         pointerFilter: 'none'
       }}
     >
-      <StatPill id="moves" caption={t('hud.moves')} captionFile="hud/label_moves.png" value={`${session.moves}`} digits width={S(100)} />
+      <StatPill id="moves" caption={t('hud.moves')} captionFile="hud/label_moves.png" value={`${session.moves}`} digits width={S(mobile()?75:94)} />
       {session.levelIndex < 0 ? (
-        <StatPill caption={t('hud.customLevel')} value={session.name} width={nameWidth(session.name)} />
+        <StatPill caption={t('hud.customLevel')} value={hudName(session.name)} width={nameWidth(session.name)} />
       ) : (
-        <StatPill caption={t('hud.level')} captionFile="hud/label_level.png" captionNum={` ${session.levelIndex + 1}`} value={t(`level.${session.levelIndex + 1}`)} width={nameWidth(t(`level.${session.levelIndex + 1}`))} />
+        <StatPill caption={t('hud.level')} captionFile="hud/label_level.png" captionNum={` ${session.levelIndex + 1}`} value={hudName(t(`level.${session.levelIndex + 1}`))} width={nameWidth(t(`level.${session.levelIndex + 1}`))} />
       )}
-      <StatPill caption={t('hud.time')} captionFile="hud/label_time.png" value={fmtTime(elapsedMs())} digits width={S(120)} />
-      <StatPill id="points" caption={t('hud.points')} value={spacedDigits(points)} digits gap={0.06} width={S(130)} />
+      <StatPill caption={t('hud.time')} captionFile="hud/label_time.png" value={fmtTime(elapsedMs())} digits width={S(mobile()?90:115)} />
+      <StatPill id="points" caption={t('hud.points')} value={spacedDigits(points)} digits gap={0.06} width={S(mobile()?90:115)} />
     </UiEntity>
   )
 }
@@ -286,7 +288,7 @@ const LanguagePanel = () => {
 type MenuEntry = { id: string; file?: string; icon?: string; image?: { file: string; all: string[] }; label: string; onClick: () => void }
 
 /** One row of the Options menu: a baked sprite (icon + label) or, for entries without one, a blank pill + icon + text. */
-const MenuItem = (props: { item: MenuEntry; w: number; h: number; margin?: { bottom?: number }; key?: string }) => {
+const MenuItem = (props: { item: MenuEntry; w: number; h: number; margin?: { bottom?: number; right?: number }; key?: string }) => {
   const { item } = props
   const state = btnState(item.id)
   const st = state === 'disabled' ? 'normal' : state
@@ -342,7 +344,8 @@ const MenuItem = (props: { item: MenuEntry; w: number; h: number; margin?: { bot
 const SideButtons = () => {
   const h = S(42)
   const m = { bottom: S(8) }
-  const itemW = S(170)
+  const columns = session.inLobby && !mobile() ? 1 : 2
+  const itemW = S(mobile()?148:170)
   const itemH = Math.round((itemW * 63) / 280)
   const gap = S(9)
   // No Close entry (tapping Options again closes it), no Editor entry and no Level code entry (the editor is on hold, and the
@@ -359,8 +362,9 @@ const SideButtons = () => {
   items.push({ id: 'language', file: 'menu_labeled/menu_language', label: t('lang.title'), onClick: act(() => (languagePanel.open = true)) })
   items.push({ id: 'help', file: 'menu_labeled/menu_how_to_play', label: t('menu.howToPlay'), onClick: act(openWelcome) })
   const pad = S(12)
-  const panelW = itemW + pad * 2
-  const panelH = pad * 2 + items.length * itemH + (items.length - 1) * gap + S(4)
+  const panelW = itemW*columns + pad * 2 + (columns-1)*gap
+  const rows = Math.ceil(items.length/columns)
+  const panelH = pad * 2 + rows * itemH + (rows - 1) * gap + S(4)
   return (
     <UiEntity
       uiTransform={{
@@ -380,7 +384,7 @@ const SideButtons = () => {
           id="options"
           label={t('common.options')}
           sprite={options.open ? 'buttons_labeled/btn_options_open' : 'buttons_labeled/btn_options'}
-          width={S(150)}
+          width={S(mobile()?125:150)}
           height={h}
           accent
           onClick={() => (options.open = !options.open)}
@@ -390,8 +394,10 @@ const SideButtons = () => {
       {options.open ? (
         <UiEntity uiTransform={{ width: panelW, height: panelH, margin: { top: S(6) }, pointerFilter: 'none' }}>
           <Card width={panelW} height={panelH} pad={pad} justify="flex-start" block>
-            {items.map((it, i) => (
-              <MenuItem key={it.id} item={it} w={itemW} h={itemH} margin={{ bottom: i === items.length - 1 ? 0 : gap }} />
+            {Array.from({length:rows},(_,r)=>(
+              <UiEntity key={`menu-row-${r}`} uiTransform={{flexDirection:'row',justifyContent:'center',height:itemH,margin:{bottom:r===rows-1?0:gap},pointerFilter:'none'}}>
+                {items.slice(r*columns,(r+1)*columns).map((it,i)=><MenuItem key={it.id} item={it} w={itemW} h={itemH} margin={{right:i===columns-1?0:gap}}/>)}
+              </UiEntity>
             ))}
           </Card>
           <Sparkles width={panelW} size={S(26)} />

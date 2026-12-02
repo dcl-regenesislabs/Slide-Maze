@@ -5,8 +5,9 @@
 //   Community levels -> public level selector
 //   Editor           -> disabled for now (ENABLED below): the door stays shut, dark and solid
 //
-// Finding the doors: by entity name ('Door Levels', 'Door Community Levels', 'Door Editor'), otherwise the three ExitDoor.glb
-// entities standing at ground level, left to right (west to east: community, levels, editor). The doors' own placement and
+// Finding the doors: by entity name, matching the current lobby signage. The old side-door entity names are reversed
+// relative to their new panels. Otherwise use the three ground-level ExitDoor.glb entities, west to east: editor, levels, community.
+// The doors' own placement and
 // turn are never touched here, so they can be moved freely in the Hub: code only reads their transform.
 
 import { Animator, ColliderLayer, engine, Entity, GltfContainer, MeshCollider, Transform, TriggerArea, triggerAreaEventsSystem } from '@dcl/sdk/ecs'
@@ -27,7 +28,8 @@ const GLOW_TIME = 0.6 // seconds for the runes to light up (and to go dark again
 const OPEN_TIME = 1 // length of the DoorOpen clip in ExitDoor.glb
 
 type Role = 'levels' | 'community' | 'editor'
-const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Community Levels', editor: 'Door Editor' }
+// CommunityPanel.glb is above the east door (legacy name 'Door Editor'); EditorPanel.glb is above the west door.
+const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Editor', editor: 'Door Community Levels' }
 /** Which doors work. The others are kept as scenery: shut, dark and blocking. */
 const ENABLED: Record<Role, boolean> = { levels: true, community: true, editor: false }
 
@@ -67,7 +69,7 @@ function findDoors(): [Role, Entity][] {
     if (gltf.src === DOOR_MODEL && t.position.y < 2) found.push({ e, x: t.position.x })
   }
   found.sort((a, b) => a.x - b.x)
-  const roles: Role[] = ['community', 'levels', 'editor']
+  const roles: Role[] = ['editor', 'levels', 'community']
   return found.slice(0, 3).map((f, i) => [roles[i], f.e])
 }
 

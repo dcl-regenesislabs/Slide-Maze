@@ -44,12 +44,24 @@ not overwrite each other.
 
 ## Preview and camera ownership
 
-The temporary display lives above the actual level area, with no colliders,
-triggers, gameplay timers, or score changes. Small puzzles reuse the game
-models; larger puzzles use bounded primitive previews and floor-run merging.
-Only the current and small outgoing transition boards can coexist. On leave,
-preview entities and camera are removed, the native mobile controls and
-avatar visibility are restored, and the normal portal fade handles teleport.
+The temporary display lives in an enclosed ice observatory above the actual
+level area (within the existing 8 × 8 parcel footprint). It has an opaque
+floor, ceiling and walls, the game's cave wall modules, crystal formations and
+an illuminated stone dais. It has no colliders, triggers, gameplay timers or
+score changes.
+
+Small puzzles reuse the game models; larger puzzles use primitive previews and
+floor-run merging. When browsing, the board remains in view while the server
+responds: the dais runes accelerate, compatible pieces glide and lift into
+their new positions in a directional wave, removed pieces sink, and new pieces
+rise into place. Jump is available when the reassembly is complete. A bounded
+number of animated pieces and batched entity creation limit the mobile cost.
+
+The selector reserves the native HUD's upper-left corner, groups its three
+header actions together, and includes pagination in the information card to
+avoid overlap. On leave, the chamber, preview entities and camera are removed,
+native mobile controls and avatar visibility are restored, and the normal
+portal fade handles teleport.
 
 ## Verification
 
