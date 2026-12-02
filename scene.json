@@ -5,7 +5,7 @@
     "title": "Slide Maze",
     "description": "Slide Maze: a 3D ice-sliding block puzzle",
     "favicon": "favicon_asset",
-    "navmapThumbnail": "assets/images/SlideMazeeTHumbnail.png"
+    "navmapThumbnail": "assets/images/ExitDoor_base.png"
   },
   "owner": "",
   "contact": {
@@ -126,6 +126,6 @@
   },
   "authoritativeMultiplayer": true,
   "worldConfiguration": {
-    "name": "slidemaze.dcl.eth"
+    "name": "yiffer.dcl.eth"
   }
 }

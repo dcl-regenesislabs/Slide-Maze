@@ -10,6 +10,8 @@ import { setupSoloArea } from './game/soloArea'
 import { setupLobbyBoard } from './game/lobbyBoard'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
+import { setupIntro } from './game/intro'
+import { setupLoadingOverlay } from './hud/loadingOverlay'
 
 export async function main() {
   if (isServer()) {
@@ -22,9 +24,11 @@ export async function main() {
   setupLobbyDoors()
   setupLobbyBoard()
   setupTopDown()
+  setupIntro()
   setupSoloArea()
   setupEditor()
   setupLevelStore()
   setupHud()
   setupPortalOverlay()
+  setupLoadingOverlay()
 }

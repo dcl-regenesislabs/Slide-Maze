@@ -73,6 +73,12 @@ function findDoors(): [Role, Entity][] {
   return found.slice(0, 3).map((f, i) => [roles[i], f.e])
 }
 
+/** Where the Levels door stands (its base), null until the doors are set up. */
+export function levelsDoorPosition(): Vector3 | null {
+  const door = doors.find((d) => d.role === 'levels')
+  return door && Transform.has(door.entity) ? Transform.get(door.entity).position : null
+}
+
 export function setupLobbyDoors() {
   for (const role of Object.keys(SIGNS) as Role[]) {
     const sign = engine.getEntityOrNullByName(SIGNS[role])
