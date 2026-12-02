@@ -55,7 +55,6 @@ LABELS = {
     'play': ('PLAY!', '¡JUGAR!', 'JOGAR!'),
     'select_level': ('SELECT LEVEL', 'ELIGE UN NIVEL', 'ESCOLHA UM NÍVEL'),
     'e_push': ('to push', 'empujar', 'empurrar'),
-    'leaderboard': ('LEADERBOARD', 'RANKING', 'RANKING'),
 }
 LANGS = {'es': 1, 'pt': 2}
 
@@ -445,60 +444,6 @@ def build_text(rel, key, text, style_cache):
     return out
 
 
-def build_leaderboard(text, cache):
-    """buttons_labeled/leaderboard_panel.png: the title (amber gradient, between two stars) in another language."""
-    rel = 'buttons_labeled/leaderboard_panel'
-    lab = load(rel)
-    band = lab[120:280].copy()
-    core = light_mask(band) & (band[..., 2] < 120)  # amber letters and stars
-    title = core.copy()
-    title[:, :170] = False
-    title[:, 850:] = False
-    if 'lb' not in cache:
-        deco = band * title[..., None]
-        ys, xs = np.where(title)
-        top = np.median(band[ys == ys.min()][:, :3] if False else band[ys.min() + 1, xs.min():xs.max()][title[ys.min() + 1, xs.min():xs.max()]][:, :3], 0)
-        bot = np.median(band[ys.max() - 1, xs.min():xs.max()][title[ys.max() - 1, xs.min():xs.max()]][:, :3], 0)
-        st = fit_style(deco, 'LEADERBOARD', top, outline=10.0, shadow=10.0)
-        st.fill2 = bot
-        cache['lb'] = (st, ys.min() + 120, (xs.min() + xs.max()) / 2)
-    st, cap_top, cx = cache['lb']
-    out = lab.copy()
-    # stars, cut out before the title band is wiped
-    stars = []
-    for x0, x1 in ((100, 165), (858, 924)):
-        patch = lab[175:235, x0:x1].copy()
-        stars.append((patch, x0))
-    # wipe the band: every row of the panel is one colour across, so repeat each row's colour at x=70
-    for y in range(140, 268):
-        out[y, 60:965] = lab[y, 70]
-    img, _, cap = letter(text, st)
-    ys, xs = np.where(light_mask(img))
-    w = xs.max() - xs.min() + 1
-    line = cap_line(cap_top, 'LEADERBOARD', st)
-    room = 862 - 160 - 2 * 24
-    if w > room:
-        k = room / w
-        st2 = Style(st.size * k, st.track * k, st.outline, st.shadow, st.fill, st.fill2)
-        img, _, cap = letter(text, st2)
-        ys, xs = np.where(light_mask(img))
-        w = xs.max() - xs.min() + 1
-    tx = int(round(cx - w / 2 - xs.min()))
-    ty = int(round(line - cap))
-    out = over(out, img, tx, ty)
-    # stars keep their gap to the lettering (the English one: 185 - 149 = 36 px)
-    gap = 185 - 149
-    left = tx + xs.min() - gap - (149 - 100)
-    right = tx + xs.max() + gap - (874 - 858)
-    for (patch, x0), nx in zip(stars, (left, right)):
-        sp = patch.copy()
-        # the star patch carries the panel colour around it: keep only the star (amber) and its ink
-        m = (np.linalg.norm(sp[..., :3] - lab[200, 70, :3], axis=2) > 30)
-        sp[..., 3] = m * 255
-        out = over(out, sp, int(nx), 175)
-    return out
-
-
 def build_prompt(text, cache):
     """hud/prompt_e_push.png: the [E] key cap kept, the words after it in another language."""
     rel = 'hud/prompt_e_push'
@@ -573,7 +518,7 @@ def main():
             else:
                 save(out, lang, rel)
                 sizes[f'i18n/{lang}/{rel}.png'] = [out.shape[1], out.shape[0]]
-        for name, fn, key in (('buttons_labeled/leaderboard_panel', build_leaderboard, 'leaderboard'), ('hud/prompt_e_push', build_prompt, 'e_push')):
+        for name, fn, key in (('hud/prompt_e_push', build_prompt, 'e_push'),):
             out = fn(LABELS[key][li], cache)
             if check:
                 lab = load(name)

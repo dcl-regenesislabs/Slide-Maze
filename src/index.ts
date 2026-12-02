@@ -8,6 +8,7 @@ import { setupHud } from './hud'
 import { setupLobbyDoors } from './game/lobbyDoors'
 import { setupSoloArea } from './game/soloArea'
 import { setupLobbyBoard } from './game/lobbyBoard'
+import { setupLobbySignage } from './game/lobbySignage'
 import { setupLobbyPenguin } from './game/lobbyPenguin'
 import { setupTopDown } from './game/topDown'
 import { setupPortalOverlay } from './hud/portalOverlay'
@@ -27,6 +28,7 @@ export async function main() {
   setupLocalization() // first: the setups below read the UI language for their 3D text
   setupWorld()
   setupLobbyDoors()
+  setupLobbySignage()
   setupLobbyBoard()
   setupNpcs()
   setupLobbyPenguin()
