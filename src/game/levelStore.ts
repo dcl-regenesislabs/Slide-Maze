@@ -89,7 +89,13 @@ export function saveCurrentLevel() {
     Object.assign(saveFeedback,{kind:'bad',text:t('editor.nameRequired')})
     return
   }
-  if (send(() => room.send('saveLevel', { name, code: editorCode(), author: myName() }))) {
+  // another draft already has this name (the server checks too; this answers at once when the list is known)
+  const taken = myLevels.list.find((l) => l.id !== editor.savedId && l.name.trim().toLowerCase() === name.toLowerCase())
+  if (taken) {
+    Object.assign(saveFeedback,{kind:'bad',text:t('editor.nameTaken',{name:taken.name})})
+    return
+  }
+  if (send(() => room.send('saveLevel', { id: editor.savedId, name, code: editorCode(), author: myName() }))) {
     Object.assign(saveFeedback,{kind:'info',text:t('editor.saving'),pendingSince:Date.now()})
   } else Object.assign(saveFeedback,{kind:'bad',text:myLevels.message})
 }
@@ -228,7 +234,7 @@ export function setupLevelStore() {
   room.onMessage('levelData', (data) => {
     myLevels.waitingSince = 0
     myLevels.panelOpen = false
-    importIntoEditor(data.code, data.name)
+    importIntoEditor(data.code, data.name, data.id)
   })
   room.onMessage('publishLevelResult',data=>{
     if(publishFeedback.request!==data.request||publishFeedback.phase!=='publishing')return
@@ -236,7 +242,9 @@ export function setupLevelStore() {
   })
   room.onMessage('saveResult', (data) => {
     myLevels.waitingSince = 0
-    Object.assign(saveFeedback,{kind:data.ok?'ok':'bad',text:data.message,pendingSince:0})
+    if (data.ok && data.id) editor.savedId = data.id
+    const text = data.reason === 'nameTaken' ? t('editor.nameTaken', { name: editor.levelName.trim() }) : data.message
+    Object.assign(saveFeedback,{kind:data.ok?'ok':'bad',text,pendingSince:0})
     myLevels.message = data.ok ? '' : data.message
   })
   engine.addSystem(timeoutSystem, 3, 'sm-store-timeout')

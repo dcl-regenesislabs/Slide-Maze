@@ -7,7 +7,8 @@ import { registerMessages } from '@dcl/sdk/network'
 export const Messages = {
   // client -> server
   requestLevels: Schemas.Map({ v: Schemas.Int }),
-  saveLevel: Schemas.Map({ name: Schemas.String, code: Schemas.String, author: Schemas.String }), // author: display name, kept with the shared copy
+  // id: the draft being saved again ('' = a new one); a name can only be used by one draft of a player
+  saveLevel: Schemas.Map({ id: Schemas.String, name: Schemas.String, code: Schemas.String, author: Schemas.String }), // author: display name, kept with the shared copy
   publishLevel: Schemas.Map({ request: Schemas.Int, name: Schemas.String, code: Schemas.String, proof: Schemas.String, author: Schemas.String }),
   deleteLevel: Schemas.Map({ id: Schemas.String }),
   getLevel: Schemas.Map({ id: Schemas.String }),
@@ -23,7 +24,8 @@ export const Messages = {
   // server -> client (each message must stay well under 13 KB, so the list carries names only and codes come one by one)
   levelList: Schemas.Map({ json: Schemas.String }),
   levelData: Schemas.Map({ id: Schemas.String, name: Schemas.String, code: Schemas.String }),
-  saveResult: Schemas.Map({ ok: Schemas.Boolean, message: Schemas.String }),
+  // id: the saved draft (so the editor saves it again in place); reason: 'nameTaken' when another draft already has that name
+  saveResult: Schemas.Map({ ok: Schemas.Boolean, message: Schemas.String, id: Schemas.String, reason: Schemas.String }),
   publishLevelResult: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, id: Schemas.String, name: Schemas.String, error: Schemas.String }),
   progressData: Schemas.Map({ json: Schemas.String }), // { "<level index>": { m: best moves, t: best time ms, s: best points } }
   leaderboardData: Schemas.Map({ json: Schemas.String }), // { top: [{ n: name, s: points }], rank: 1-based or 0 }

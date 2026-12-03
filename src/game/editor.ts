@@ -312,6 +312,8 @@ export function newBlank(w = 7, h = 7) {
     Array.from({ length: w }, (_, x) => (x === 0 || y === 0 || x === w - 1 || y === h - 1 ? '#' : '.')).join('')
   )
   editor.anchor=null
+  editor.savedId = '' // a new level: saving it makes a new draft
+  editor.levelName = ''
   fitEditorView()
   say('info',t('editor.blank'))
   refresh()
@@ -348,8 +350,8 @@ export function resize(dw: number, dh: number) {
   if (dh) growEdge('S', dh > 0 ? 1 : -1)
 }
 
-/** Open the editor on a level that came from somewhere else (a saved level from My levels). */
-export function importIntoEditor(code: string, name: string) {
+/** Open the editor on a level that came from somewhere else: a saved level from My levels (`id`: its draft). */
+export function importIntoEditor(code: string, name: string, id = '') {
   let rows: string[]
   try {
     rows = decodeLevelCode(code)
@@ -365,6 +367,7 @@ export function importIntoEditor(code: string, name: string) {
   editor.anchor=null
   fitEditorView()
   editor.levelName = name
+  editor.savedId = id // saving it again updates this draft
   session.menuOpen = false
   session.codeOpen = false
   say('ok',t('editor.loaded',{name}))

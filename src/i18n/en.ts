@@ -62,6 +62,7 @@ export const EN: Record<string, string> = {
   'editor.name': "Level name",
   'editor.namePlaceholder': "Enter a name…",
   'editor.nameRequired': "Enter a name for your level.",
+  'editor.nameTaken': "You already have a level called \"{name}\". Pick another name.",
   'editor.saving': "Saving…",
   'editor.click': "Select a tile and click the board.",
   'editor.tap': "Tap a cell to place.",

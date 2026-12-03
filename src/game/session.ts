@@ -105,6 +105,7 @@ export interface EditorState {
   checking: boolean
   importText: string
   levelName: string // name used when saving to My levels
+  savedId: string // the My levels draft this level is (saved again in place), '' = not saved yet
 }
 
 export const editor: EditorState = {
@@ -124,7 +125,8 @@ export const editor: EditorState = {
   statusKind: 'info',
   checking: false,
   importText: '',
-  levelName: ''
+  levelName: '',
+  savedId: ''
 }
 
 export function elapsedMs(now = Date.now()): number {

@@ -59,6 +59,7 @@ export const PT: Record<string, string> = {
   'editor.name': "Nome do nível",
   'editor.namePlaceholder': "Digite um nome…",
   'editor.nameRequired': "Digite um nome para seu nível.",
+  'editor.nameTaken': "Você já tem um nível chamado \"{name}\". Escolha outro nome.",
   'editor.saving': "Salvando…",
   'editor.click': "Escolha uma peça e clique no tabuleiro.",
   'editor.tap': "Toque em uma célula para colocar.",
