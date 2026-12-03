@@ -12,7 +12,7 @@ import { beginPortalTransition, portalTransition } from './portalTransition'
 import { editor, session } from './session'
 import { closeDialogue } from './dialogue'
 import { exitTopDown } from './topDown'
-import { loadCommunityLevel, resetToLobby, topDownView } from './world'
+import { loadCommunityLevel, parkAvatarAway, resetToLobby, topDownView } from './world'
 
 export const community = {
   items: [] as CommunitySummary[],
@@ -96,6 +96,8 @@ export function openCommunitySelector() {
   VirtualCamera.create(camera,{fov:PREVIEW_FOV,defaultTransition:{transitionMode:VirtualCamera.Transition.Time(0)}})
   MainCamera.createOrReplace(engine.CameraEntity,{virtualCameraEntity:camera})
   freeze()
+  // out of the lobby while browsing, so the players there do not see this avatar standing still (issue #65)
+  void parkAvatarAway()
   requestCommunityPage('',0)
 }
 
