@@ -1,29 +1,52 @@
 // The lobby's painted signs all keep their Creator Hub entities, meshes and poses.
-// Each locale uses a self-contained GLB; portal textures are cropped to the word they actually display.
-import { engine, Entity, GltfContainer, GltfContainerLoadingState } from '@dcl/sdk/ecs'
+// Keep the original GLB mounted for its entire lifetime. Only the paint changes with language:
+// replacing GltfContainer.src during startup caused Bevy to lose the three localized meshes.
+import { engine, Entity, GltfContainer, GltfContainerLoadingState, GltfNodeModifiers, Material } from '@dcl/sdk/ecs'
+import { Color4 } from '@dcl/sdk/math'
 import { onLanguageChanged, uiLang } from '../i18n'
 
 const MODELS = ['Leaderboard', 'LevelsPanel', 'EditorPanel', 'CommunityPanel'] as const
-const ROOT = 'assets/models/Lobby/'
+const ROOT = 'assets/models/Lobby/signage-textures/'
 
 export function setupLobbySignage() {
   const signs = new Map<(typeof MODELS)[number], Entity>()
   const reported = new Map<Entity, number>()
+  const applied = new Map<Entity, string>()
   const apply = () => {
     const lang = uiLang()
     for (const [model, entity] of signs) {
       if (!GltfContainer.has(entity)) continue
       const variant = model === 'EditorPanel' ? 'en' : model === 'Leaderboard' && lang !== 'en' ? 'ranking' : lang
-      const src = ROOT + model + (variant === 'en' ? '' : '.' + variant) + '.glb'
-      if (GltfContainer.get(entity).src !== src) {
-        GltfContainer.getMutable(entity).src = src
-        reported.delete(entity)
+      if (applied.get(entity) === variant) continue
+      applied.set(entity, variant)
+      if (variant === 'en') {
+        // English is baked into the original model, including Editor in every language.
+        if (GltfNodeModifiers.has(entity)) GltfNodeModifiers.deleteFrom(entity)
+      } else {
+        const src = ROOT + model.toLowerCase() + '-' + variant + '.png'
+        GltfNodeModifiers.createOrReplace(entity, {
+          modifiers: [{
+            path: '',
+            castShadows: false,
+            material: {
+              material: {
+                $case: 'unlit',
+                unlit: {
+                  texture: Material.Texture.Common({ src }),
+                  diffuseColor: Color4.White(),
+                  // Letter cutouts use exactly the same alpha threshold as the GLB.
+                  alphaTest: model === 'Leaderboard' ? undefined : .25,
+                  castShadows: false
+                }
+              }
+            }
+          }]
+        })
       }
     }
   }
   onLanguageChanged(apply)
-  // The composite can become available after main(). Bind its signs once, then only change
-  // their sources when the player's language changes.
+  // The composite can become available after main(). Bind its signs once.
   engine.addSystem(() => {
     let found = false
     for (const model of MODELS) {

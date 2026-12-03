@@ -2,8 +2,9 @@
 """Rebuild the localized lobby model textures from the original painted art.
 
 Requires Pillow, NumPy and SciPy. Run this script before committing generated model assets;
---check verifies they are reproducible. Each portal embeds only its own cropped atlas band.
-The GLB mesh positions, materials and colliders are preserved; UVs are remapped to the crop.
+--check verifies they are reproducible. Each portal embeds only its own cropped English
+atlas band. Other languages use the same crop as a standalone material override, so the
+GLB mesh, pose and collider never have to be replaced in the Explorer.
 """
 import argparse
 import io
@@ -90,9 +91,10 @@ def embedded_model(path, image_bytes, portal=None):
     payload = json.dumps(doc, separators=(',', ':'), ensure_ascii=False).encode()
     payload += b' ' * (-len(payload)%4)
     binary.extend(b'\0' * (-len(binary)%4))
-    return (struct.pack('<4sII', b'glTF', 2, 28+len(payload)+len(binary)) +
+    glb = (struct.pack('<4sII', b'glTF', 2, 28+len(payload)+len(binary)) +
             struct.pack('<II', len(payload), 0x4e4f534a) + payload +
             struct.pack('<II', len(binary), 0x004e4942) + bytes(binary))
+    return glb, image_bytes
 
 def png(im):
     dst=io.BytesIO()
@@ -230,7 +232,7 @@ def main():
     files={TEXTURES/'portal-en.png':original_portal,TEXTURES/'leaderboard-en.png':original_board}
     for lang in LANGS[1:]:
         files[TEXTURES/f'portal-{lang}.png']=png(portal_variant(portal,lang,glyphs,labels))
-    # ES and PT share the same RANKING title, so share the actual texture and model as well.
+    # ES and PT share the same RANKING title, so share the actual texture as well.
     assert labels['Leaderboard']['es']==labels['Leaderboard']['pt']
     files[TEXTURES/'leaderboard-ranking.png']=png(leaderboard_variant(board,glyphs,labels['Leaderboard']['es']))
     for name in (*PORTALS,'Leaderboard'):
@@ -238,8 +240,11 @@ def main():
         texture='leaderboard' if name=='Leaderboard' else 'portal'
         variants=('en','ranking') if name=='Leaderboard' else ('en',) if name=='EditorPanel' else LANGS
         for variant in variants:
-            path=base if variant=='en' else MODELS/f'{name}.{variant}.glb'
-            files[path]=embedded_model(base,files[TEXTURES/f'{texture}-{variant}.png'],portal=name if name in PORTALS else None)
+            glb,paint=embedded_model(base,files[TEXTURES/f'{texture}-{variant}.png'],portal=name if name in PORTALS else None)
+            if variant=='en':
+                files[base]=glb
+            else:
+                files[MODELS/'signage-textures'/f'{name.lower()}-{variant}.png']=paint
     if args.check:
         changed=[str(p.relative_to(ROOT)) for p,data in files.items() if not p.is_file() or p.read_bytes()!=data]
         if changed:
