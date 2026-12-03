@@ -12,7 +12,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, INK, OutlineLabel, PAL, PillButton, S, btnState, hover, isHovered, popFactor, popPress, press } from './theme'
 import { BTN, Digits, FramedSprite, Img, NineBg, REV, Sparkles, TILE, faceOf, fitDigitHeight, sizeOf } from './sprites'
 import { fitLevelName, fitTextSize, statRowLayout } from './statLayout'
-import { UiTextureWarmer } from './textureWarmer'
+import { LANGUAGE_FLAGS } from './uiTextureCatalog'
 import { WelcomePanel, openWelcome, welcome } from './welcome'
 import { DialoguePanel } from './dialogue'
 import { CommunitySelectorUI } from './communityPanel'
@@ -202,11 +202,7 @@ const VolumeSection = (props: { id: string; title: string; width: number; volume
 }
 
 // ---- Language: three flag chips (desktop), or a note that the phone's Decentraland app decides ----
-const FLAGS: Record<Lang, { file: string; aspect: number }> = {
-  en: { file: 'assets/images/flags/flag-en.png', aspect: 512 / 342 },
-  es: { file: 'assets/images/flags/flag-es.png', aspect: 510 / 338 },
-  pt: { file: 'assets/images/flags/flag-pt.png', aspect: 457 / 344 }
-}
+const FLAGS=LANGUAGE_FLAGS
 
 /** A flag in an ink tile: amber rim when it is the language in use, light rim on hover, the others a little faded. */
 const FlagChip = (props: { lang: Lang; height: number; key?: string }) => {
@@ -843,12 +839,12 @@ export const completeShowing = () =>
   !session.menuOpen
 
 export const Hud = () => {
-  if (session.communityOpen) return <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}><UiTextureWarmer/><CommunitySelectorUI/></UiEntity>
+  if (session.communityOpen) return <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}><CommunitySelectorUI/></UiEntity>
   // Build mode owns the full scene HUD. Gameplay stats, prompts, Options and
   // guide notices do not belong over its board (especially on a phone).
   if(editor.open)return (
     <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}>
-      <UiTextureWarmer/>
+
       {myLevels.panelOpen?<MyLevelsPanel/>:<EditorUI/>}
     </UiEntity>
   )
@@ -860,7 +856,6 @@ export const Hud = () => {
   const cinematic = talk.cinematic || session.lobbyTour
   return (
     <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
-      <UiTextureWarmer />
       {/* The level select covers the play HUD: the top bar and its banners hide while it is open. */}
       {!session.inLobby && !session.menuOpen && !completeOpen && !cinematic && <TopBar />}
       {session.unlocked && session.hasDoor && !session.solved && !editor.open && !session.menuOpen && !topDownView.on && !talking && <ExitBanner />}
