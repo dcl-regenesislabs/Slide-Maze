@@ -34,6 +34,15 @@ export interface CommunitySummary {
 }
 export interface CommunityDetail extends CommunitySummary { code: string }
 export interface CommunityPage { items: CommunitySummary[]; total: number; offset: number }
+export interface CommunityRandomSelection { detail: CommunityDetail; page: CommunityPage }
+
+/** Carousel navigation wraps across the entire result set, not just the loaded page. */
+export function communityCycleTarget(offset: number, index: number, total: number, direction: -1 | 1) {
+  if (total < 2) return null
+  const target = (offset + index + direction + total) % total
+  const pageOffset = Math.floor(target / COMMUNITY_PAGE_SIZE) * COMMUNITY_PAGE_SIZE
+  return { offset: pageOffset, index: target - pageOffset }
+}
 
 export const validId = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id)
 export const validAddress = (address: unknown): address is string => typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address)
@@ -115,18 +124,24 @@ export class CommunityCatalog {
     const level = this.levels.get(id)
     return level ? { ...this.summary(level, address), code: level.code } : null
   }
-  page(query: string, offset: number, address: string): CommunityPage {
+  private ranked(query: string, address: string): CommunitySummary[] {
     const cleaned = normalizeCommunityQuery(query)
     const q = cleaned.toLowerCase()
-    const ordered = [...this.levels.values()].filter((l) => !q || l.name.toLowerCase().includes(q) ||
+    return [...this.levels.values()].filter((l) => !q || l.name.toLowerCase().includes(q) ||
       l.author.toLowerCase().includes(q) || l.id.toLowerCase() === q || l.code === cleaned)
       .map((l) => ({ level: l, item: this.summary(l, address) }))
       .sort((a,b) => b.item.likes-a.item.likes || a.item.dislikes-b.item.dislikes ||
         b.level.publishedAt-a.level.publishedAt || (a.level.id < b.level.id ? -1 : a.level.id === b.level.id ? 0 : 1))
+      .map(e=>e.item)
+  }
+  private slicePage(ordered: CommunitySummary[], offset: number): CommunityPage {
     const total = ordered.length
     const last = Math.max(0, Math.floor((total-1)/COMMUNITY_PAGE_SIZE)*COMMUNITY_PAGE_SIZE)
     const start = Math.min(last, Math.max(0, Math.floor(offset/COMMUNITY_PAGE_SIZE)*COMMUNITY_PAGE_SIZE))
-    return { items: ordered.slice(start,start+COMMUNITY_PAGE_SIZE).map(e=>e.item), total, offset: start }
+    return { items: ordered.slice(start,start+COMMUNITY_PAGE_SIZE), total, offset: start }
+  }
+  page(query: string, offset: number, address: string): CommunityPage {
+    return this.slicePage(this.ranked(query,address),offset)
   }
   random(address: string, exclude: string, rng = Math.random): CommunityDetail | null {
     const all = [...this.levels.keys()]
@@ -134,5 +149,15 @@ export class CommunityCatalog {
     if (!candidates.length) return null
     const index = Math.min(candidates.length-1, Math.max(0, Math.floor(rng()*candidates.length)))
     return this.detail(candidates[index], address)
+  }
+  /** Return the random level together with its actual ranked page, so the client
+   * can preview it and continue browsing normally even if it was outside its old page. */
+  randomSelection(address: string, exclude: string, rng = Math.random): CommunityRandomSelection | null {
+    const detail = this.random(address,exclude,rng)
+    if (!detail) return null
+    const ordered = this.ranked('',address)
+    const index = ordered.findIndex(item=>item.id===detail.id)
+    if (index < 0) return null
+    return { detail, page: this.slicePage(ordered,index) }
   }
 }

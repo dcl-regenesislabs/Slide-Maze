@@ -57,8 +57,8 @@ export function setupCommunityServer() {
     const to = [context.from]
     try {
       if (!allow(lastReadAt, context.from + ':random', READ_INTERVAL_MS)) throw new Error('rate limit')
-      const detail = await repository.random(context.from, validId(data.exclude) ? data.exclude : '')
-      room.send('communityLevel', { request: data.request, ok: !!detail, json: detail ? JSON.stringify(detail) : '' }, { to })
+      const selection = await repository.randomSelection(context.from, validId(data.exclude) ? data.exclude : '')
+      room.send('communityLevel', { request: data.request, ok: !!selection, json: selection ? JSON.stringify(selection) : '' }, { to })
     } catch {
       room.send('communityLevel', { request: data.request, ok: false, json: '' }, { to })
     }

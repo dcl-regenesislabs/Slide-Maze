@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { CommunityCatalog, COMMUNITY_PAGE_SIZE, COMMUNITY_LEVEL_PREFIX, COMMUNITY_VOTE_PREFIX, communityLevelKey, communityVoteKey, normalizeCommunityQuery, normalizePublished, parseCommunityCode, PublishedCommunityLevel } from '../src/shared/community'
+import { CommunityCatalog, COMMUNITY_PAGE_SIZE, COMMUNITY_LEVEL_PREFIX, COMMUNITY_VOTE_PREFIX, communityCycleTarget, communityLevelKey, communityVoteKey, normalizeCommunityQuery, normalizePublished, parseCommunityCode, PublishedCommunityLevel } from '../src/shared/community'
 import { CommunityRepository, CommunityStorage } from '../src/server/communityRepository'
 import { encodeLevelCode } from '../src/game/levelCode'
 
@@ -67,6 +67,14 @@ async function main(){
   assert.equal((await repo.page(code,0,wallet(1))).total,13)
   assert.equal(normalizeCommunityQuery('😀'.repeat(100)).length,160)
   assert.equal((await repo.page('not matching',0,wallet(1))).total,0)
+  // A single pair of carousel arrows covers all results, including a one-item final page.
+  assert.deepEqual(communityCycleTarget(0,9,13,1),{offset:10,index:0})
+  assert.deepEqual(communityCycleTarget(10,0,13,-1),{offset:0,index:9})
+  assert.deepEqual(communityCycleTarget(10,2,13,1),{offset:0,index:0})
+  assert.deepEqual(communityCycleTarget(0,0,13,-1),{offset:10,index:2})
+  assert.deepEqual(communityCycleTarget(10,0,11,-1),{offset:0,index:9})
+  assert.equal(communityCycleTarget(0,0,1,1),null)
+  assert.equal(communityCycleTarget(0,0,0,-1),null)
 
   // Concurrent votes on the same puzzle must both persist, and repeated requests are idempotent.
   const [v1,v2]=await Promise.all([repo.vote('level-1',wallet(1),1),repo.vote('level-1',wallet(2),1)])
@@ -99,6 +107,12 @@ async function main(){
   assert.equal((await afterRestart.detail('level-1',wallet(2)))?.vote,1)
   assert.equal((await afterRestart.detail('level-1',wallet(1)))?.vote,0)
   assert.notEqual((await afterRestart.random(wallet(1),'level-1'))?.id,'level-1')
+  const randomSelection=await afterRestart.randomSelection(wallet(1),'level-1')
+  assert.ok(randomSelection)
+  assert.notEqual(randomSelection.detail.id,'level-1')
+  assert.equal(randomSelection.page.total,13)
+  assert.ok(randomSelection.page.items.some(item=>item.id===randomSelection.detail.id))
+  assert.ok(Buffer.byteLength(JSON.stringify(randomSelection))<13000)
   assert.ok(Buffer.byteLength(JSON.stringify(await afterRestart.page('',0,wallet(1))))<13000)
   assert.ok(Buffer.byteLength(JSON.stringify(await afterRestart.detail('level-1',wallet(1))))<13000)
 
@@ -112,8 +126,16 @@ async function main(){
   assert.equal((await repo.detail('level-1',wallet(2)))?.vote,1)
   const catalog=new CommunityCatalog()
   assert.equal(catalog.random(wallet(1),'',()=>0),null)
+  assert.equal(catalog.randomSelection(wallet(1),'',()=>0),null)
   catalog.add(level(1))
   assert.equal(catalog.random(wallet(1),'level-1',()=>0)?.id,'level-1')
+  assert.equal(catalog.randomSelection(wallet(1),'level-1',()=>0)?.detail.id,'level-1')
+  for(let i=2;i<=13;i++)catalog.add(level(i))
+  // Deterministically select a level outside the initial top 10 and verify its rank/page.
+  const outside=catalog.randomSelection(wallet(1),'level-13',()=>0)
+  assert.equal(outside?.detail.id,'level-1')
+  assert.equal(outside?.page.offset,10)
+  assert.equal(outside?.page.items[2].id,'level-1')
   console.log('Community catalog: ranking, search, pagination, random, immutable publication, per-wallet voting, persistence, refresh and failure handling passed.')
 }
 void main().catch(e=>{console.error(e);process.exitCode=1})

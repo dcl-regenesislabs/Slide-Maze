@@ -5,12 +5,16 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { ARROW_DIR, DIR_DELTA, FAN_DIR, Level } from './grid'
 import { iceModel, stoneModel } from './tiles'
 import { buildWallRing } from './wallRing'
+import { mobile } from '../hud/platform'
 
 export const PREVIEW_CENTER = Vector3.create(64, 83, 64)
 export const PREVIEW_CAMERA = Vector3.create(64, 101, 43)
+// Give the footer breathing room without moving the puzzle out of the centre horizontally.
+export const previewLookAt = () => Vector3.create(64, mobile() ? 80 : 81.5, 64)
 export const PREVIEW_FOV = 44
 const TILE = 3
 const MINI_SIZE = 11.5
+const PHONE_MINI_SIZE = 10.7
 const MODEL = 'assets/models/'
 const ICE = Color4.create(.50,.80,.94,1)
 const STEP = Color4.create(.25,.40,.55,1)
@@ -20,7 +24,6 @@ const SNOW = Color4.create(.91,.97,1,1)
 const WIND = Color4.create(.36,.82,.98,1)
 const VOID = Color4.create(.025,.065,.11,1)
 const BASE = Color4.create(.04,.12,.22,1)
-const START = Color4.create(.30,.94,.73,1)
 const EXIT = Color4.create(.90,.71,.25,1)
 
 type Part = { pos: Vector3; size?: Vector3; color?: Color4; model?: string; yaw?: number; clip?: string; cone?: boolean }
@@ -62,51 +65,44 @@ function part(parent: Entity | null, spec: Part): Entity {
 // inside the existing 128 × 128 m world footprint; nothing is changed in the lobby or gameplay.
 export function openPreviewStage() {
   if (stage.length) return
-  const shell = Color4.create(.035,.065,.105,1)
+  const shell = Color4.create(.036,.057,.085,1)
   const add = (spec: Part) => { const e=part(null,spec); stage.push(e); return e }
   const box = (x:number,y:number,z:number,w:number,h:number,d:number) =>
     add({pos:Vector3.create(x,y,z),size:Vector3.create(w,h,d),color:shell})
   const floor=73
-  box(64,floor,64,80,1,80)
-  box(64,111,64,80,1,80)
-  box(24,92,64,1,38,80); box(104,92,64,1,38,80)
-  box(64,92,24,80,38,1); box(64,92,104,80,38,1)
-  // Use the same sculpted cave wall assets as gameplay, backed by the opaque shell.
-  for(const e of buildWallRing({x0:25,x1:103,z0:25,z1:103},3187,false,.8)){
+  // Keep the camera inside the chamber (z=43), but bring the actual sculpted rock walls closer.
+  // No procedural crystal cones: the cave art and the featured puzzle should carry the composition.
+  box(64,floor,64,68,1,66)
+  box(64,111,64,68,1,66)
+  box(30,92,64,1,38,66); box(98,92,64,1,38,66)
+  box(64,92,31,68,38,1); box(64,92,97,68,38,1)
+  for(const e of buildWallRing({x0:31,x1:97,z0:32,z1:96},3187,false,.8)){
     const t=Transform.getMutable(e)
     t.position=Vector3.add(t.position,Vector3.create(0,floor,0))
     GltfContainer.getMutable(e).invisibleMeshesCollisionMask=0
     stage.push(e)
   }
-  // A circular, layered stone dais under the hovering miniature.
-  for(const [y,w,h,col] of [[76.1,23,5.8,BASE],[79.2,21,.45,STEP],[79.55,20,.18,Color4.create(.08,.42,.56,1)],[79.68,19.4,.12,BASE]] as [number,number,number,Color4][]){
+  // A restrained, layered display plinth. Its diameter leaves room beneath the board's corners,
+  // but no longer overwhelms the foreground. Muted stone tones put the ice tiles in focus.
+  const stone=Color4.create(.085,.135,.185,1)
+  const stoneEdge=Color4.create(.17,.26,.32,1)
+  const inset=Color4.create(.055,.095,.14,1)
+  const trim=Color4.create(.12,.31,.36,1)
+  for(const [y,w,h,col] of [[76.1,18.9,5.8,stone],[79.2,18.2,.45,stoneEdge],[79.55,17.7,.18,trim],[79.68,17.1,.12,inset]] as [number,number,number,Color4][]){
     const e=add({pos:Vector3.create(64,y,64),size:Vector3.create(w,h,w),color:col})
     MeshRenderer.setCylinder(e)
   }
-  // Rune segments on the dais act as an in-world loading/transition indicator.
+  // The low-contrast rune ring continues to indicate loading and transitions.
   runeRing=engine.addEntity()
   stage.push(runeRing)
   Transform.create(runeRing,{position:Vector3.create(64,79.84,64)})
   for(let i=0;i<16;i++){
     const a=i*Math.PI/8
-    const e=part(runeRing,{pos:Vector3.create(Math.sin(a)*8.9,0,Math.cos(a)*8.9),size:Vector3.create(.75,.08,.22),color:WIND,yaw:i*22.5})
+    const e=part(runeRing,{pos:Vector3.create(Math.sin(a)*8.05,0,Math.cos(a)*8.05),size:Vector3.create(.58,.07,.17),color:Color4.create(.27,.57,.64,1),yaw:i*22.5})
     stage.push(e)
   }
   runeAngle=0; runeSpeed=0
-  // Crystal formations at the back and sides, with cold highlights instead of flat black void.
-  for(let i=0;i<12;i++){
-    const a=(i/12)*Math.PI*2
-    const r=17+(i%3)*3
-    const x=64+Math.cos(a)*r,z=64+Math.sin(a)*r
-    for(let k=0;k<3;k++){
-      const h=3+((i*7+k*3)%5)
-      const e=add({pos:Vector3.create(x+(k-1)*1.8,floor+h/2,z),size:Vector3.create(1.1+k*.2,h,1.1+k*.2),color:WIND})
-      MeshRenderer.setCylinder(e,0,.5)
-      Transform.getMutable(e).rotation=Quaternion.fromEulerDegrees((k-1)*12,i*31,(k-1)*16)
-      Material.setPbrMaterial(e,{albedoColor:Color4.create(.12,.48,.65,1),emissiveColor:Color3.create(.16,.68,.85),emissiveIntensity:1.4,roughness:.65,metallic:0})
-    }
-  }
-  for(const [x,y,z,intensity,range] of [[64,94,56,12000,26],[44,86,78,10000,32],[84,86,78,10000,32]]){
+  for(const [x,y,z,intensity,range] of [[64,94,56,12000,26],[46,91,84,14000,34],[82,91,84,14000,34]]){
     const e=engine.addEntity(); stage.push(e)
     Transform.create(e,{position:Vector3.create(x,y,z)})
     LightSource.create(e,{type:LightSource.Type.Point({}),color:Color3.create(.68,.89,1),intensity,range,shadow:false})
@@ -152,7 +148,7 @@ function pieces(level: Level): Part[] {
         specs.push({pos:pos(x,y,.25),size:Vector3.create(1.7,2.4,1.2),color:FAN_DIR[t]?WIND:GOLD,yaw:Math.atan2(d.x,-d.y)*180/Math.PI,cone:true})
       }else{
         const h=ch==='B'||t==='S'?2.7:t==='N' ? .9 : .5
-        const color=ch==='B'?ORANGE:t==='S'?STEP:t==='P'?GOLD:t==='N'?SNOW:t==='F'?VOID:t==='E'?EXIT:ch==='@'?START:ICE
+        const color=ch==='B'?ORANGE:t==='S'?STEP:t==='P'?GOLD:t==='N'?SNOW:t==='F'?VOID:t==='E'?EXIT:ICE
         box(pos(x,y,h/2-.5),Vector3.create(TILE*.92,h,TILE*.92),color)
       }
       x++
@@ -182,8 +178,6 @@ function pieces(level: Level): Part[] {
     else if (t==='O') box(pos(x,y,-.81),Vector3.create(TILE*.94,.05,TILE*.94),VOID)
   }
   for (const p of level.blocks) model(pos(p.x,p.y,1.35),'SlideCube01.glb')
-  // The green start marker and gold exit marker are readable from the fixed camera.
-  box(pos(level.start.x,level.start.y,.06),Vector3.create(TILE*.62,.12,TILE*.62),START)
   return specs
 }
 
@@ -211,7 +205,7 @@ export function showPreview(level: Level, direction: number) {
     root=engine.addEntity()
     Transform.create(root,{position:PREVIEW_CENTER})
   }
-  boardScale=MINI_SIZE/(Math.max(level.width,level.height)*TILE)
+  boardScale=(mobile()?PHONE_MINI_SIZE:MINI_SIZE)/(Math.max(level.width,level.height)*TILE)
   const specs=pieces(level)
   const old=piecesOnStage
   piecesOnStage=[]

@@ -4,10 +4,10 @@ import { engine, Entity, InputModifier, MainCamera, Transform, VirtualCamera } f
 import { Quaternion } from '@dcl/sdk/math'
 import { isStateSyncronized } from '@dcl/sdk/network'
 import { room } from '../shared/messages'
-import { normalizeCommunityQuery, COMMUNITY_PAGE_SIZE, CommunityDetail, CommunityPage, CommunitySummary, CommunityVote, parseCommunityCode, validId, validVote } from '../shared/community'
+import { normalizeCommunityQuery, COMMUNITY_PAGE_SIZE, CommunityDetail, CommunityPage, CommunityRandomSelection, CommunitySummary, CommunityVote, communityCycleTarget, parseCommunityCode, validId, validVote } from '../shared/community'
 import { cleanName } from '../shared/names'
 import { Level } from './grid'
-import { PREVIEW_CAMERA, PREVIEW_CENTER, PREVIEW_FOV, clearPreview, closePreviewStage, openPreviewStage, previewStatus, setPreviewWaiting, setupCommunityPreview, showPreview } from './communityPreview'
+import { PREVIEW_CAMERA, previewLookAt, PREVIEW_FOV, clearPreview, closePreviewStage, openPreviewStage, previewStatus, setPreviewWaiting, setupCommunityPreview, showPreview } from './communityPreview'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { editor, session } from './session'
 import { closeDialogue } from './dialogue'
@@ -30,11 +30,12 @@ export const community = {
   detail: null as CommunityDetail | null
 }
 export const selectedCommunity = () => community.items[community.index] ?? null
-export const canJumpCommunity = () => !!community.detail && !!selectedLevel && community.detail.id === selectedCommunity()?.id && !community.loadingDetail && !community.randomizing && previewStatus.ready && !portalTransition.active
+export const canJumpCommunity = () => !!community.detail && !!selectedLevel && community.detail.id === selectedCommunity()?.id && !community.loadingPage && !community.loadingDetail && !community.randomizing && !community.searchOpen && previewStatus.ready && !portalTransition.active
 const TIMEOUT = 15000
 let sequence = 0
 type Request = { id: number; at: number; sent: boolean; send: (id: number) => void }
 let pendingPage: Request | null = null
+let pageSelection = { index: 0, direction: 0 }
 let pendingDetail: (Request & { mode: 'detail' | 'random'; expected: string; direction: number }) | null = null
 let pendingVote: (Request & { levelId: string }) | null = null
 let selectedLevel: Level | null = null
@@ -91,7 +92,7 @@ export function openCommunitySelector() {
   selectedLevel=null
   openPreviewStage()
   camera=engine.addEntity()
-  Transform.create(camera,{position:PREVIEW_CAMERA,rotation:Quaternion.fromLookAt(PREVIEW_CAMERA,PREVIEW_CENTER)})
+  Transform.create(camera,{position:PREVIEW_CAMERA,rotation:Quaternion.fromLookAt(PREVIEW_CAMERA,previewLookAt())})
   VirtualCamera.create(camera,{fov:PREVIEW_FOV,defaultTransition:{transitionMode:VirtualCamera.Transition.Time(0)}})
   MainCamera.createOrReplace(engine.CameraEntity,{virtualCameraEntity:camera})
   freeze()
@@ -117,12 +118,13 @@ export function returnToCommunity() {
   })
 }
 
-function requestCommunityPage(query: string, offset: number) {
+function requestCommunityPage(query: string, offset: number, index = 0, direction = 0) {
   if (!session.communityOpen) return
   community.query=normalizeCommunityQuery(query)
   community.offset=offset
   community.items=[]
   community.index=0
+  pageSelection={index,direction}
   community.total=0
   community.loadingPage=true
   setPreviewWaiting(true)
@@ -159,18 +161,22 @@ function requestDetail(direction: number) {
   pendingDetail={...request(id=>room.send('requestCommunityLevel',{request:id,id:selected.id})), mode:'detail',expected:selected.id,direction}
   transmit(pendingDetail)
 }
-export function cycleCommunity(direction: -1 | 1) {
-  if(community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active||(!previewStatus.ready&&community.error!=='detail')||community.items.length<2)return
-  community.index=(community.index+direction+community.items.length)%community.items.length
-  requestDetail(direction)
+export const communityNeighbor = (direction: -1 | 1) => {
+  const target=communityCycleTarget(community.offset,community.index,community.total,direction)
+  return target?.offset===community.offset ? community.items[target.index]??null : null
 }
-export function communityPageStep(direction: -1|1) {
-  const offset=community.offset+direction*COMMUNITY_PAGE_SIZE
-  if(community.loadingPage||community.randomizing||offset<0||offset>=community.total)return
-  requestCommunityPage(community.query,offset)
+export function cycleCommunity(direction: -1 | 1) {
+  if(community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active||(!previewStatus.ready&&community.error!=='detail')||!selectedCommunity())return
+  const target=communityCycleTarget(community.offset,community.index,community.total,direction)
+  if(!target)return
+  if(target.offset!==community.offset)requestCommunityPage(community.query,target.offset,target.index,direction)
+  else{
+    community.index=target.index
+    requestDetail(direction)
+  }
 }
 export function retryCommunity() {
-  if(community.error==='page')requestCommunityPage(community.query,community.offset)
+  if(community.error==='page')requestCommunityPage(community.query,community.offset,pageSelection.index,pageSelection.direction)
   else if(community.error==='detail')requestDetail(0)
   else community.error=''
 }
@@ -209,11 +215,16 @@ function validSummary(raw: unknown): CommunitySummary {
   if(!r||!validId(r.id)||typeof r.name!=='string'||typeof r.author!=='string'||!Number.isSafeInteger(r.likes)||r.likes<0||!Number.isSafeInteger(r.dislikes)||r.dislikes<0||!validVote(r.vote))throw Error('Invalid community summary')
   return {...r,name:cleanName(r.name),author:cleanName(r.author)}
 }
-function decodeDetail(json:string): {detail:CommunityDetail;level:Level} {
-  const raw=JSON.parse(json) as CommunityDetail
+function decodeDetail(value:unknown): {detail:CommunityDetail;level:Level} {
+  const raw=value as CommunityDetail
   const summary=validSummary(raw)
   const level=parseCommunityCode(summary.name,raw.code)
   return {detail:{...summary,code:raw.code},level}
+}
+function decodePage(value:unknown): CommunityPage {
+  const page=value as CommunityPage
+  if(!page||!Array.isArray(page.items)||page.items.length>COMMUNITY_PAGE_SIZE||!Number.isSafeInteger(page.offset)||page.offset<0||!Number.isSafeInteger(page.total)||page.total<0||page.items.length>0&&page.offset+page.items.length>page.total)throw Error('Invalid page')
+  return {...page,items:page.items.map(validSummary)}
 }
 function replaceSummary(summary:CommunitySummary) {
   const i=community.items.findIndex(x=>x.id===summary.id)
@@ -229,13 +240,12 @@ export function setupCommunitySelector() {
     community.loadingPage=false
     try{
       if(!data.ok)throw Error('Page unavailable')
-      const page=JSON.parse(data.json) as CommunityPage
-      if(!Array.isArray(page.items)||page.items.length>COMMUNITY_PAGE_SIZE||!Number.isSafeInteger(page.offset)||page.offset<0||!Number.isSafeInteger(page.total)||page.total<0)throw Error('Invalid page')
-      community.items=page.items.map(validSummary)
+      const page=decodePage(JSON.parse(data.json))
+      community.items=page.items
       community.offset=page.offset
       community.total=page.total
-      community.index=0
-      if(community.items.length)requestDetail(0)
+      community.index=Math.min(pageSelection.index,Math.max(0,page.items.length-1))
+      if(community.items.length)requestDetail(pageSelection.direction)
       else clearPreview()
     }catch{community.error='page';setPreviewWaiting(false)}
   })
@@ -247,9 +257,21 @@ export function setupCommunitySelector() {
     community.loadingDetail=false
     try{
       if(!data.ok)throw Error('Level unavailable')
-      const {detail,level}=decodeDetail(data.json)
-      if(p.mode==='random'){play(level,detail.id);return}
-      if(detail.id!==p.expected||detail.id!==selectedCommunity()?.id)throw Error('Wrong level')
+      const raw=JSON.parse(data.json)
+      const {detail,level}=decodeDetail(p.mode==='random'?(raw as CommunityRandomSelection).detail:raw)
+      if(p.mode==='random'){
+        const page=decodePage((raw as CommunityRandomSelection).page)
+        const index=page.items.findIndex(item=>item.id===detail.id)
+        if(index<0)throw Error('Random level not found on page')
+        // Random is global, so discard the old search filter and browse from the
+        // chosen level's real catalog position. Only Jump ever enters gameplay.
+        community.query=''
+        community.draft=''
+        community.items=page.items
+        community.offset=page.offset
+        community.total=page.total
+        community.index=index
+      }else if(detail.id!==p.expected||detail.id!==selectedCommunity()?.id)throw Error('Wrong level')
       replaceSummary(detail)
       community.detail=detail
       selectedLevel=level
@@ -263,7 +285,7 @@ export function setupCommunitySelector() {
     community.voting=false
     try{
       if(!data.ok)throw Error('Vote unavailable')
-      const {detail}=decodeDetail(data.json)
+      const {detail}=decodeDetail(JSON.parse(data.json))
       if(detail.id!==target)throw Error('Wrong vote')
       replaceSummary(detail)
       if(community.detail?.id===detail.id)community.detail=detail

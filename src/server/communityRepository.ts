@@ -72,6 +72,10 @@ export class CommunityRepository {
     await this.ready()
     return this.catalog.random(address, exclude)
   }
+  async randomSelection(address: string, exclude: string) {
+    await this.ready()
+    return this.catalog.randomSelection(address, exclude)
+  }
 
   /** An absolute vote, never an increment. Only a confirmed persistent write changes the live total. */
   vote(id: string, address: string, vote: CommunityVote) {
