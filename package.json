@@ -4,7 +4,8 @@
   "description": "SDK7 Template scene",
   "scripts": {
     "start": "node tools/set-editor-debug.mjs off && sdk-commands start",
-    "start:editor": "node tools/set-editor-debug.mjs on && sdk-commands start --no-server",
+    "start:editor": "node tools/set-editor-debug.mjs editor && sdk-commands start --no-server",
+    "start:tutorial": "node tools/set-editor-debug.mjs tutorial && sdk-commands start --no-server",
     "deploy": "node tools/set-editor-debug.mjs off && sdk-commands deploy",
     "deploy:testing": "node tools/set-editor-debug.mjs off && sdk-commands deploy --target-content https://worlds-content-server.decentraland.zone",
     "deploy:production": "node tools/set-editor-debug.mjs off && sdk-commands deploy --target-content https://worlds-content-server.decentraland.org",

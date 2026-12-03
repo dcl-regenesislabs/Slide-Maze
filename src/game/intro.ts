@@ -2,7 +2,7 @@
 //
 // - Until the server answers, a black loading screen (hud/loadingOverlay.tsx) holds the avatar still.
 // - Then Juno (the expedition explorer standing in the lobby, see npcs.ts / npcData.ts) welcomes a first-time player in a
-//   camera close-up and sends them to the LEVELS door. On later visits she is just the lobby NPC: "Talk to Juno" opens her
+//   six-shot lobby tour, then automatically enters LEVELS through a first-person camera move. On later visits she is just the lobby NPC: "Talk to Juno" opens her
 //   own dialogue (hud/dialogue.tsx), which doubles as a short how-to-play.
 // - The first time level 1 loads, a short cinematic flies the camera over the maze (overview, the block, the plate, the
 //   exit) while Juno explains the goal, then hands the camera back to the player.
@@ -18,16 +18,18 @@ import { engine, Entity, InputAction, InputModifier, inputSystem, MainCamera, Po
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { isStateSyncronized } from '@dcl/sdk/network'
 import { markTutorialSeen, tutorial } from './levelStore'
-import { portalTransition } from './portalTransition'
+import { beginPortalTransition, portalTransition } from './portalTransition'
 import { editor, session } from './session'
-import { levelGen, pushAssist, pushPrompt, levelGeometry, planNextPush, playView, PushPlan, topDownView, tutorialPoints } from './world'
+import { tutorialDebug } from './debug'
+import { loadLevel, levelGen, pushAssist, pushPrompt, levelGeometry, planNextPush, playView, PushPlan, topDownView, tutorialPoints } from './world'
 import { NPC_PROFILES } from './npcData'
-import { npcGate, pokeNpcTalk } from './dialogue'
-import { setNpcSolid } from './npcs'
+import { closeDialogue, npcGate, pokeNpcTalk } from './dialogue'
 import { hideMarkers, placeArrow, placeRing } from './coachMarkers'
 import { mobile } from '../hud/platform'
 import { t } from '../i18n'
-import { holdLevelsDoorOpen, levelsDoorFrame } from './lobbyDoors'
+import { holdLevelsDoorOpen, levelsDoorFrame, levelsDoorIsOpen, lobbyDoorFrame } from './lobbyDoors'
+import { lobbyPenguinFrame } from './lobbyPenguin'
+import { lobbyTourLayout, penguinShot, tourEase, tourEntryPosition, tourDoorReady, TOUR_ENTRY_SECONDS, TOUR_ENTRY_BLEND_SECONDS, TOUR_OVERVIEW_SECONDS } from './lobbyTourLayout'
 
 /** Testing: greet and play the cinematic on every visit, even for a player the server says has seen them. Keep false when shipping. */
 export const INTRO_EVERY_VISIT = false
@@ -44,12 +46,6 @@ export const JUNO = NPC_PROFILES.find((p) => p.id === 'juno')
 //   (The answer can lag the connection by up to 10 s for a player whose name has not loaded, see levelStore.ts.)
 const LOADING_MIN_MS = 1500
 const ANSWER_WAIT_MS = 2500
-
-const GREETING = [
-  'intro.greet.1',
-  'intro.greet.2',
-  'intro.greet.3'
-]
 
 const pushHow = () => t(mobile() ? 'intro.pushHow.mobile' : 'intro.pushHow.desktop')
 
@@ -103,15 +99,16 @@ export function nextLine() {
   }
   if (talk.index >= talk.lines.length - 1) {
     const wasCinematic = talk.cinematic
-    const wasGreeting = !wasCinematic && greetCam !== null
+    const wasTour = !wasCinematic && lobbyTour?.phase==='dialogue'
     closeTalk()
     if (wasCinematic) endCinematic()
-    else if (wasGreeting && !startSendOff()) unframeNpc()
+    else if (wasTour) startLobbyEntry()
     return
   }
   talk.index++
   talk.lineAt = Date.now()
   if (talk.cinematic) showShot(talk.index)
+  else if(lobbyTour?.phase==='dialogue')showLobbyShot(talk.index)
 }
 
 /** The player left level 1 mid-cinematic (menu, lobby, editor): stop it without counting it, so it plays again next time. */
@@ -131,282 +128,193 @@ function juno(): Entity | null {
   return e !== null && Transform.has(e) ? e : null
 }
 
-/** Where an entity stands in the scene, through its parents (Juno sits in the Hub's "NPCs" group). */
-function worldPosition(e: Entity): Vector3 {
-  let pos = Transform.get(e).position
-  let parent = Transform.get(e).parent
-  for (let depth = 0; depth < 8 && parent !== undefined && parent !== engine.RootEntity && Transform.has(parent); depth++) {
-    const t = Transform.get(parent)
-    const scaled = Vector3.create(pos.x * t.scale.x, pos.y * t.scale.y, pos.z * t.scale.z)
-    pos = Vector3.add(Vector3.rotate(scaled, t.rotation), t.position)
-    parent = t.parent
+// ---------------------------------------------------------------- first-visit lobby tour
+
+const LOBBY_SHOT_BLEND = 1.25
+const removeLater: {e:Entity;at:number}[]=[]
+type LocalNpcPose = {entity:Entity;position:Vector3;rotation:Quaternion}
+type LobbyTour = {
+  layout:ReturnType<typeof lobbyTourLayout>
+  cameras:Entity[]
+  entryCamera:Entity
+  junoPose:LocalNpcPose|null
+  hasLevelsDoor:boolean
+  phase:'dialogue'|'opening'|'approach'|'transition'
+  elapsed:number
+  shot:number
+  shotAge:number
+}
+let lobbyTour:LobbyTour|null=null
+let handoffAt=0
+
+/** Combined transform of Juno's parents, keeping her authored scale intact. */
+function parentFrame(e:Entity){
+  let pos=Vector3.Zero(),rot=Quaternion.Identity(),scale=Vector3.One()
+  let parent=Transform.get(e).parent
+  for(let depth=0;depth<8&&parent!==undefined&&parent!==engine.RootEntity&&Transform.has(parent);depth++){
+    const t=Transform.get(parent)
+    pos=Vector3.add(Vector3.rotate(Vector3.create(pos.x*t.scale.x,pos.y*t.scale.y,pos.z*t.scale.z),t.rotation),t.position)
+    rot=Quaternion.multiply(t.rotation,rot)
+    scale=Vector3.create(scale.x*t.scale.x,scale.y*t.scale.y,scale.z*t.scale.z)
+    parent=t.parent
   }
-  return pos
+  return {pos,rot,scale}
+}
+function stationJuno(at:Vector3,inward:Vector3):LocalNpcPose|null{
+  const e=juno()
+  if(e===null)return null
+  const t=Transform.get(e)
+  const old={entity:e,position:Vector3.clone(t.position),rotation:Quaternion.create(t.rotation.x,t.rotation.y,t.rotation.z,t.rotation.w)}
+  const parent=parentFrame(e)
+  const inv=Quaternion.create(-parent.rot.x,-parent.rot.y,-parent.rot.z,parent.rot.w)
+  const delta=Vector3.rotate(Vector3.subtract(at,parent.pos),inv)
+  const mutable=Transform.getMutable(e)
+  mutable.position=Vector3.create(delta.x/parent.scale.x,delta.y/parent.scale.y,delta.z/parent.scale.z)
+  mutable.rotation=Quaternion.multiply(inv,Quaternion.fromLookAt(Vector3.Zero(),inward))
+  return old
+}
+function makeTourCamera(pos:Vector3,look:Vector3,fov:number,blend:number){
+  const e=engine.addEntity()
+  try{
+    Transform.create(e,{position:pos,rotation:Quaternion.fromLookAt(pos,look)})
+    VirtualCamera.create(e,{fov,defaultTransition:{transitionMode:VirtualCamera.Transition.Time(blend)}})
+    return e
+  }catch(error){engine.removeEntity(e);throw error}
+}
+function showLobbyShot(index:number){
+  const tour=lobbyTour
+  const camera=tour?.cameras[index]
+  if(!tour||camera===undefined)return
+  tour.shot=index
+  tour.shotAge=0
+  if(index===4){
+    const p=lobbyPenguinFrame(),shot=penguinShot(p.penguin,p.cube)
+    Transform.createOrReplace(camera,{position:shot.pos,rotation:Quaternion.fromLookAt(shot.pos,shot.look)})
+  }
+  MainCamera.createOrReplace(engine.CameraEntity,{virtualCameraEntity:camera})
 }
 
-// The first-visit welcome is framed: the camera cuts to a close-up of Juno while she talks, and comes back to the player
-// when the dialog closes.
-const GREET_CAM_BLEND_S = 0.7
-let greetCam: Entity | null = null
-
-function frameNpc() {
-  const npc = juno()
-  if (npc === null) return
-  const me = Transform.getOrNull(engine.PlayerEntity)
-  const at = worldPosition(npc)
-  const head = Vector3.create(at.x, at.y + 1.55, at.z)
-  // from Juno towards the player, a little to the side, at eye height
-  let dx = me ? me.position.x - at.x : 0
-  let dz = me ? me.position.z - at.z : -1
-  const d = Math.hypot(dx, dz) || 1
-  dx /= d
-  dz /= d
-  const pos = Vector3.create(at.x + dx * 2.8 - dz * 0.9, at.y + 1.75, at.z + dz * 2.8 + dx * 0.9)
-  greetCam = engine.addEntity()
-  Transform.create(greetCam, { position: pos, rotation: Quaternion.fromLookAt(pos, head) })
-  VirtualCamera.create(greetCam, { defaultTransition: { transitionMode: VirtualCamera.Transition.Time(GREET_CAM_BLEND_S) } })
-  MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: greetCam })
+/** All shots are inside the lobby. If an authored door is missing, retain
+ * a reasonable camera/fallback and still enter Level 1 rather than hang. */
+function startLobbyTour(){
+  const actualLevels=levelsDoorFrame()
+  const levels=actualLevels??{pos:Vector3.create(64,0,25.5),inward:Vector3.create(0,0,-1)}
+  const doors={
+    levels,
+    editor:lobbyDoorFrame('editor')??{pos:Vector3.create(49.25,0,12.75),inward:Vector3.create(1,0,0)},
+    community:lobbyDoorFrame('community')??{pos:Vector3.create(79,0,12.75),inward:Vector3.create(-1,0,0)}
+  }
+  const p=lobbyPenguinFrame()
+  const layout=lobbyTourLayout(doors,p.penguin,p.cube)
+  // Reposition before the first shot (normally while loading is fading).
+  // Juno never slides, walks through the door, shrinks or disappears on camera.
+  const cameras:Entity[]=[]
+  let entryCamera:Entity|undefined
+  try{
+    for(const [i,shot] of layout.shots.entries())cameras.push(makeTourCamera(shot.pos,shot.look,shot.fov,i===0?.7:LOBBY_SHOT_BLEND))
+    entryCamera=makeTourCamera(layout.entryStart,layout.entryLook,60,TOUR_ENTRY_BLEND_SECONDS)
+    const junoPose=stationJuno(layout.juno,levels.inward)
+    lobbyTour={layout,cameras,entryCamera,junoPose,hasLevelsDoor:!!actualLevels,phase:'dialogue',elapsed:0,shot:0,shotAge:0}
+  }catch(error){
+    for(const e of cameras)engine.removeEntity(e)
+    if(entryCamera!==undefined)engine.removeEntity(entryCamera)
+    throw error
+  }
+  session.lobbyTour=true
+  session.menuOpen=false
+  session.codeOpen=false
+  closeDialogue()
   freeze()
+  openTalk(layout.shots.map(s=>s.text),false)
+  showLobbyShot(0)
 }
 
-function unframeNpc() {
-  if (greetCam === null) return
-  const main = MainCamera.getMutableOrNull(engine.CameraEntity)
-  if (main && main.virtualCameraEntity === greetCam) main.virtualCameraEntity = undefined
-  unfreeze()
-  const cam = greetCam
-  greetCam = null
-  // keep it a moment so the view blends back instead of jumping
-  removeLater.push({ e: cam, at: Date.now() + 1200 })
+function startLobbyEntry(){
+  const tour=lobbyTour
+  if(!tour||tour.phase!=='dialogue')return
+  tour.phase='opening';tour.elapsed=0
+  holdLevelsDoorOpen(true)
+  pokeNpcTalk('juno')
+  MainCamera.createOrReplace(engine.CameraEntity,{virtualCameraEntity:tour.entryCamera})
 }
 
-const removeLater: { e: Entity; at: number }[] = []
-
-function greet(lines: string[]) {
-  if (juno() === null) return
-  openTalk(lines, false)
-  frameNpc()
-}
-
-// ---------------------------------------------------------------- the send-off: Juno skates to the LEVELS door
-
-// After her last welcome line Juno skates across the ice to the LEVELS door (no walk clip: on ice she slides), the camera
-// following her; the door's runes light up and it swings open, she glides through and is gone ("Meet me inside!"), and the
-// camera comes back to the player. The door is held open until the player goes through. She is back at her spot the next
-// time the player is in the lobby.
-
-const SKATE_SPEED = 4 // metres per second at full glide
-const TURN_S = 0.45 // turning on the spot to face where she goes
-const DOOR_GAP = 2.6 // metres in front of the door where she stops while it opens
-const DOOR_WAIT_S = 2.2 // the runes (0.6 s) and the doors (1 s), and a beat
-const INTO_S = 1.1 // gliding through the doorway
-const FADE_S = 0.35 // shrinking away once inside
-const LEAN = 0.12 // radians she leans into the glide
-
-interface SendOff {
-  e: Entity
-  local: { position: Vector3; rotation: Quaternion; scale: Vector3 } // her Hub placement, restored later
-  parent: { pos: Vector3; rot: Quaternion; scale: Vector3 } // her parents' combined transform (world = parent ∘ local)
-  start: Vector3 // world
-  stop: Vector3 // in front of the door
-  inside: Vector3 // past the doors
-  skateS: number
-  t: number
-  phase: 'turn' | 'skate' | 'door' | 'into' | 'fade' | 'hold' | 'back'
-  follow: Entity // camera that keeps her in frame
-  doorCam: Entity
-  from: Quaternion // world facing at the start of a turn
-}
-
-let sendOff: SendOff | null = null
-let junoAway: { e: Entity; local: SendOff['local']; at: number } | null = null
-const JUNO_BACK_MS = 15000 // the player has not followed her in: she is back at her spot, the door back to normal
-
-/** The combined transform of an entity's parents (Juno sits in the Hub's "NPCs" group). */
-function parentFrame(e: Entity): SendOff['parent'] {
-  let pos = Vector3.Zero()
-  let rot = Quaternion.Identity()
-  let scale = Vector3.One()
-  let parent = Transform.get(e).parent
-  for (let depth = 0; depth < 8 && parent !== undefined && parent !== engine.RootEntity && Transform.has(parent); depth++) {
-    const t = Transform.get(parent)
-    // world = t ∘ acc
-    pos = Vector3.add(Vector3.rotate(Vector3.create(pos.x * t.scale.x, pos.y * t.scale.y, pos.z * t.scale.z), t.rotation), t.position)
-    rot = Quaternion.multiply(t.rotation, rot)
-    scale = Vector3.create(scale.x * t.scale.x, scale.y * t.scale.y, scale.z * t.scale.z)
-    parent = t.parent
+/** Restore the original talking NPC once the view is black, then let the
+ * normal Level 1 cinematic take ownership of the camera and input. */
+function releaseLobbyTour(keepFrozen:boolean){
+  const tour=lobbyTour
+  if(!tour)return
+  lobbyTour=null
+  holdLevelsDoorOpen(false)
+  if(tour.junoPose){
+    const t=Transform.getMutableOrNull(tour.junoPose.entity)
+    if(t){t.position=tour.junoPose.position;t.rotation=tour.junoPose.rotation}
   }
-  return { pos, rot, scale }
-}
-
-/** Put her at a world position and facing (through her parents). */
-function placeJuno(s: SendOff, world: Vector3, facing: Quaternion, shrink = 1) {
-  const inv = Quaternion.create(-s.parent.rot.x, -s.parent.rot.y, -s.parent.rot.z, s.parent.rot.w)
-  const d = Vector3.rotate(Vector3.subtract(world, s.parent.pos), inv)
-  const t = Transform.getMutable(s.e)
-  t.position = Vector3.create(d.x / s.parent.scale.x, d.y / s.parent.scale.y, d.z / s.parent.scale.z)
-  t.rotation = Quaternion.multiply(inv, facing)
-  t.scale = Vector3.scale(s.local.scale, shrink)
-}
-
-const flatTo = (a: Vector3, b: Vector3) => Vector3.normalize(Vector3.create(b.x - a.x, 0, b.z - a.z))
-const faceDir = (dir: Vector3) => Quaternion.fromLookAt(Vector3.Zero(), dir) // the model looks along +Z
-const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
-
-function startSendOff(): boolean {
-  const e = juno()
-  const door = levelsDoorFrame()
-  const me = Transform.getOrNull(engine.PlayerEntity)
-  if (e === null || door === null || me === null) return false
-  const t = Transform.get(e)
-  const start = worldPosition(e)
-  const y = start.y
-  const stop = Vector3.create(door.pos.x + door.inward.x * DOOR_GAP, y, door.pos.z + door.inward.z * DOOR_GAP)
-  const inside = Vector3.create(door.pos.x - door.inward.x * 1.6, y, door.pos.z - door.inward.z * 1.6)
-  const dist = Vector3.distance(start, stop)
-
-  // the follow shot: off to the side of her path (the player's side), far enough to see the whole run
-  const dir = flatTo(start, stop)
-  let side = Vector3.create(-dir.z, 0, dir.x)
-  const mid = Vector3.lerp(start, stop, 0.5)
-  if ((me.position.x - mid.x) * side.x + (me.position.z - mid.z) * side.z < 0) side = Vector3.scale(side, -1)
-  const back = Math.max(6, dist * 0.75)
-  const followPos = Vector3.create(mid.x + side.x * back - dir.x * 2, y + 3.6, mid.z + side.z * back - dir.z * 2)
-  const follow = engine.addEntity()
-  Transform.create(follow, { position: followPos, rotation: Quaternion.fromLookAt(followPos, start) })
-  VirtualCamera.create(follow, { lookAtEntity: e, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(1) } })
-
-  // the door shot: from the lobby, looking at the doors, Juno in front of them
-  const doorPos = Vector3.create(door.pos.x + door.inward.x * 9 + side.x * 2.5, door.pos.y + 3.2, door.pos.z + door.inward.z * 9 + side.z * 2.5)
-  const doorCam = engine.addEntity()
-  Transform.create(doorCam, { position: doorPos, rotation: Quaternion.fromLookAt(doorPos, Vector3.create(door.pos.x, door.pos.y + 2.4, door.pos.z)) })
-  VirtualCamera.create(doorCam, { defaultTransition: { transitionMode: VirtualCamera.Transition.Time(1.2) } })
-
-  sendOff = {
-    e,
-    local: { position: t.position, rotation: t.rotation, scale: t.scale },
-    parent: parentFrame(e),
-    start,
-    stop,
-    inside,
-    skateS: Math.max(1.2, dist / SKATE_SPEED),
-    t: 0,
-    phase: 'turn',
-    follow,
-    doorCam,
-    from: Quaternion.multiply(parentFrame(e).rot, t.rotation)
+  const owned=[...tour.cameras,tour.entryCamera]
+  const main=MainCamera.getMutableOrNull(engine.CameraEntity)
+  if(main?.virtualCameraEntity!==undefined&&owned.some(e=>e===main.virtualCameraEntity))main.virtualCameraEntity=undefined
+  for(const e of owned)removeLater.push({e,at:Date.now()+1500})
+  if(!keepFrozen){
+    session.lobbyTour=false
+    handoffAt=0
+    closeTalk()
+    unfreeze()
   }
-  // the close-up hands over to the follow shot (the avatar stays frozen until the camera is back)
-  const old = greetCam
-  greetCam = null
-  if (old !== null) removeLater.push({ e: old, at: Date.now() + 1500 })
-  MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: follow })
-  freeze()
-  setNpcSolid('juno', false) // she skates through, never into, the (frozen) player
-  return true
 }
 
-function sendOffSystem(dt: number) {
-  // she is back at her spot whenever the player is back in the lobby after going through
-  if (junoAway !== null && sendOff === null && (!session.inLobby || (!portalTransition.active && Date.now() - junoAway.at > JUNO_BACK_MS))) junoBack()
-  const s = sendOff
-  if (s === null) return
-  if (!session.inLobby || editor.open) {
-    finishSendOff(true)
+function lobbyTourSystem(dt:number){
+  const tour=lobbyTour
+  if(!tour)return
+  if(tour.phase!=='transition'&&(!session.inLobby||session.communityOpen||editor.open)){
+    releaseLobbyTour(false)
     return
   }
-  s.t += dt
-  const dir = flatTo(s.start, s.stop)
-  switch (s.phase) {
-    case 'turn': {
-      const k = Math.min(1, s.t / TURN_S)
-      placeJuno(s, s.start, Quaternion.slerp(s.from, faceDir(dir), ease(k)))
-      if (k >= 1) next(s, 'skate')
-      break
+  freeze()
+  tour.elapsed+=dt
+  if(tour.phase==='dialogue'){
+    tour.shotAge+=dt
+    // The overview sweeps gently across the lobby. Penguin close-up
+    // follows the live penguin AND its moving cube, not a fixed spawn point.
+    if(tour.shot===1){
+      const k=tourEase(tour.shotAge/TOUR_OVERVIEW_SECONDS)
+      const pos=Vector3.lerp(tour.layout.overviewStart,tour.layout.overviewEnd,k)
+      const camera=Transform.getMutable(tour.cameras[1])
+      camera.position=pos
+      camera.rotation=Quaternion.fromLookAt(pos,tour.layout.overviewLook)
+    }else if(tour.shot===4){
+      const p=lobbyPenguinFrame(),shot=penguinShot(p.penguin,p.cube)
+      const camera=Transform.getMutable(tour.cameras[4])
+      const k=Math.min(1,dt*3)
+      camera.position=Vector3.lerp(camera.position,shot.pos,k)
+      camera.rotation=Quaternion.slerp(camera.rotation,Quaternion.fromLookAt(camera.position,shot.look),k)
     }
-    case 'skate': {
-      const k = Math.min(1, s.t / s.skateS)
-      const at = Vector3.lerp(s.start, s.stop, ease(k))
-      // a lean into the glide, strongest mid-run, and a gentle sway like skating strides
-      const lean = Math.sin(Math.PI * k) * LEAN
-      const sway = Math.sin(s.t * 5) * 0.08 * Math.sin(Math.PI * k)
-      const tilt = Quaternion.fromEulerDegrees(lean * 57.3, 0, sway * 57.3)
-      placeJuno(s, at, Quaternion.multiply(faceDir(dir), tilt))
-      if (k >= 1) {
-        next(s, 'door')
-        holdLevelsDoorOpen(true)
-        MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: s.doorCam })
-        pokeNpcTalk('juno') // a little flourish when she gets there
-      }
-      break
-    }
-    case 'door': {
-      // she turns back towards the camera while the door opens
-      const doorCam = Transform.get(s.doorCam).position
-      const k = Math.min(1, s.t / TURN_S)
-      placeJuno(s, s.stop, Quaternion.slerp(faceDir(dir), faceDir(flatTo(s.stop, doorCam)), ease(k)))
-      if (s.t >= DOOR_WAIT_S) {
-        s.from = faceDir(flatTo(s.stop, doorCam))
-        next(s, 'into')
-      }
-      break
-    }
-    case 'into': {
-      const k = Math.min(1, s.t / INTO_S)
-      const into = flatTo(s.stop, s.inside)
-      placeJuno(s, Vector3.lerp(s.stop, s.inside, ease(k)), Quaternion.slerp(s.from, faceDir(into), Math.min(1, k * 3)))
-      if (k >= 1) next(s, 'fade')
-      break
-    }
-    case 'fade': {
-      const k = Math.min(1, s.t / FADE_S)
-      placeJuno(s, s.inside, faceDir(flatTo(s.stop, s.inside)), Math.max(0.001, 1 - ease(k)))
-      if (k >= 1) next(s, 'hold')
-      break
-    }
-    case 'hold':
-      if (s.t >= 0.6) {
-        next(s, 'back')
-        const main = MainCamera.getMutableOrNull(engine.CameraEntity)
-        if (main) main.virtualCameraEntity = undefined
-      }
-      break
-    case 'back':
-      if (s.t >= 1.2) finishSendOff(false)
-      break
+    return
   }
-}
-
-function next(s: SendOff, phase: SendOff['phase']) {
-  s.phase = phase
-  s.t = 0
-}
-
-/** The camera is back with the player: let them go. `abort` (they left the lobby midway) puts Juno straight back. */
-function finishSendOff(abort: boolean) {
-  const s = sendOff
-  if (s === null) return
-  sendOff = null
-  const main = MainCamera.getMutableOrNull(engine.CameraEntity)
-  if (main && (main.virtualCameraEntity === s.follow || main.virtualCameraEntity === s.doorCam)) main.virtualCameraEntity = undefined
-  removeLater.push({ e: s.follow, at: Date.now() + 1500 }, { e: s.doorCam, at: Date.now() + 1500 })
-  unfreeze()
-  junoAway = { e: s.e, local: s.local, at: Date.now() } // hidden inside the door until the player goes through (or a while)
-  if (abort) junoBack()
-}
-
-/** Juno back at her Hub spot, the Levels door back to normal. */
-function junoBack() {
-  if (junoAway === null) return
-  const t = Transform.getMutableOrNull(junoAway.e)
-  if (t) {
-    t.position = junoAway.local.position
-    t.rotation = junoAway.local.rotation
-    t.scale = junoAway.local.scale
+  if(tour.phase==='opening'){
+    const open=!tour.hasLevelsDoor||levelsDoorIsOpen()
+    // Wait for the actual runes/door animation, with a bounded fallback.
+    if(tourDoorReady(tour.elapsed,open)){
+      tour.phase='approach';tour.elapsed=0
+    }
+    return
   }
-  junoAway = null
-  holdLevelsDoorOpen(false)
-  setNpcSolid('juno', true)
+  if(tour.phase==='approach'){
+    Transform.getMutable(tour.entryCamera).position=tourEntryPosition(tour.layout.entryStart,tour.layout.entryEnd,tour.elapsed)
+    if(tour.elapsed<TOUR_ENTRY_SECONDS||portalTransition.active)return
+    tour.phase='transition'
+    // The avatar did not walk across the lobby. Reuse the existing portal
+    // fade and the usual teleport into the first tutorial level.
+    beginPortalTransition(async()=>{
+      releaseLobbyTour(true)
+      try{
+        await loadLevel(0)
+        handoffAt=Date.now()
+      }catch(error){
+        console.error('[INTRO] Could not enter Level 1',error)
+        session.lobbyTour=false
+        unfreeze()
+      }
+    })
+  }
 }
 
 // ---------------------------------------------------------------- the level 1 cinematic
@@ -466,6 +374,8 @@ function startCinematic(): boolean {
     true
   )
   showShot(0)
+  session.lobbyTour=false
+  handoffAt=0
   return true
 }
 
@@ -718,14 +628,13 @@ let decided = false
  */
 export const LOADING_FADE_MS = 600
 export const loading = { on: true, endedAt: 0 }
-const loadingFaded = () => !loading.on && Date.now() - loading.endedAt > LOADING_FADE_MS
 let isNew = false // this player has not seen the intro
 let lateAnswer = false // the loading screen gave up before the server answered: still listening for it
 let greeted = false
 let introDone = false
 let cineDone = false // the level 1 cinematic has played this visit
 let lastPoke = 0 // talk.lineAt of the last line Juno animated
-let greetIn = -1 // seconds until the welcome opens, -1 = not counting
+let greetWait = 0 // wait only briefly for Juno to load
 let cineIn = -1
 let lastGen = -1
 let inSceneAt = 0 // Date.now() of the first frame with the player in the scene
@@ -736,16 +645,17 @@ function introSystem(dt: number) {
 
   if (inSceneAt === 0 && Transform.has(engine.PlayerEntity) && Transform.has(engine.CameraEntity)) inSceneAt = Date.now()
   const shown = inSceneAt === 0 ? 0 : Date.now() - inSceneAt
-  if (connectedAt === 0 && isStateSyncronized()) connectedAt = Date.now()
-  const ready = tutorial.known || (connectedAt > 0 && Date.now() - connectedAt > ANSWER_WAIT_MS)
+  if (!tutorialDebug() && connectedAt === 0 && isStateSyncronized()) connectedAt = Date.now()
+  const ready = tutorialDebug() || tutorial.known || (connectedAt > 0 && Date.now() - connectedAt > ANSWER_WAIT_MS)
   if (!decided && shown > LOADING_MIN_MS && ready) {
     decided = true
     loading.on = false
     loading.endedAt = Date.now()
-    unfreeze()
-    // no answer yet: returning until the server says otherwise
-    isNew = (tutorial.known && !tutorial.seen) || INTRO_EVERY_VISIT
-    lateAnswer = !tutorial.known && !isNew
+    // No answer yet: returning until the server says otherwise.
+    isNew = (tutorial.known && !tutorial.seen) || INTRO_EVERY_VISIT || tutorialDebug()
+    lateAnswer = !tutorialDebug() && !tutorial.known && !isNew
+    if(isNew&&session.inLobby)session.lobbyTour=true
+    else unfreeze()
   }
   // a late answer: a new player after all gets the welcome, but only from the lobby (never mid-level)
   if (lateAnswer && tutorial.known) {
@@ -753,6 +663,7 @@ function introSystem(dt: number) {
     else if (session.inLobby && !session.communityOpen && !portalTransition.active && !talk.open) {
       lateAnswer = false
       isNew = true
+      session.lobbyTour=true
     }
   }
 
@@ -764,10 +675,19 @@ function introSystem(dt: number) {
     cams = []
   }
 
-  if (greetCam !== null && sendOff === null && (!talk.open || talk.cinematic || talk.coach)) unframeNpc()
-  sendOffSystem(dt)
-  // while Juno talks in our box, her own "Talk to Juno" dialogue stays shut
-  npcGate.busy = session.communityOpen || talk.open || loading.on || sendOff !== null || junoAway !== null
+  lobbyTourSystem(dt)
+  // Keep the input locked until the existing Level 1 cinematic takes over.
+  if(session.lobbyTour&&!lobbyTour&&!handoffAt&&!greeted&&(!session.inLobby||session.communityOpen||editor.open)){
+    session.lobbyTour=false;unfreeze()
+  }
+  if(session.lobbyTour&&!lobbyTour&&handoffAt){
+    freeze()
+    if(!portalTransition.active&&(session.inLobby||session.levelIndex!==0||Date.now()-handoffAt>8000)){
+      session.lobbyTour=false;handoffAt=0;unfreeze()
+    }
+  }
+  // While Juno talks, her own normal dialogue stays shut.
+  npcGate.busy = session.communityOpen || session.lobbyTour || talk.open || loading.on
   if (talk.open && !talk.coach && talk.lineAt > lastPoke) {
     lastPoke = talk.lineAt
     pokeNpcTalk('juno')
@@ -795,13 +715,21 @@ function introSystem(dt: number) {
 
   if (!decided || !isNew || introDone || editor.open || session.communityOpen) return
 
-  // the welcome: once per visit, as soon as the loading screen has gone (Juno is the first thing a new player sees)
-  if (session.inLobby && !greeted && !portalTransition.active && loadingFaded() && juno() !== null) {
-    if (greetIn < 0) greetIn = 0.25
-    greetIn -= dt
-    if (greetIn < 0) {
-      greeted = true
-      greet(GREETING)
+  // First visit: station Juno and frame the welcome while the loading
+  // overlay fades, not after releasing the avatar into the lobby.
+  if(session.inLobby&&!greeted&&!portalTransition.active&&!loading.on){
+    session.lobbyTour=true
+    freeze()
+    greetWait+=dt
+    if(juno()!==null||greetWait>=2){
+      greeted=true
+      try{startLobbyTour()}
+      catch(error){
+        console.error('[INTRO] Could not start lobby tour',error)
+        if(lobbyTour)releaseLobbyTour(false)
+        else{session.lobbyTour=false;unfreeze()}
+      }
+      return
     }
   }
 

@@ -7,7 +7,7 @@ import { getPlayer } from '@dcl/sdk/players'
 import { MAX_NAME_LENGTH, room } from '../shared/messages'
 import { cleanName } from '../shared/names'
 import { editorCode, importIntoEditor } from './editor'
-import { editorDebug } from './debug'
+import { offlineDebug } from './debug'
 import { testProof } from './testProof'
 import { publicLevelName, validOwner } from '../shared/publication'
 import { editor, leaderboard, progress, session } from './session'
@@ -47,8 +47,8 @@ export const canPublishEditorLevel=()=>hasCompletedEditorTest()&&!!proposedPubli
 export const completedEditorTestRun=()=>session.solved&&session.levelIndex<0&&session.communityLevelId===null&&testProof.runningCode===session.code&&testProof.code===session.code&&hasCompletedEditorTest()
 export function confirmPublication(){
   if(publishFeedback.phase!=='confirm'||!canPublishEditorLevel())return
-  if(editorDebug()||!isStateSyncronized()){
-    Object.assign(publishFeedback,{phase:'error',error:editorDebug()?'offlineDebug':'connecting'})
+  if(offlineDebug()||!isStateSyncronized()){
+    Object.assign(publishFeedback,{phase:'error',error:offlineDebug()?'offlineDebug':'connecting'})
     return
   }
   publishFeedback.request=(publishFeedback.request+1)%2147483647
@@ -57,7 +57,7 @@ export function confirmPublication(){
 }
 
 function send(fn: () => void): boolean {
-  if (editorDebug()) {
+  if (offlineDebug()) {
     myLevels.message = t('mine.offlineDebug')
     return false
   }
@@ -189,7 +189,7 @@ function applyLeaderboard(json: string) {
 
 /** Ask for a fresh leaderboard (e.g. when its panel opens). False while the server is not connected yet. */
 export function refreshLeaderboard(): boolean {
-  if (editorDebug() || !isStateSyncronized()) return false
+  if (offlineDebug() || !isStateSyncronized()) return false
   room.send('requestLeaderboard', { name: myName() })
   return true
 }

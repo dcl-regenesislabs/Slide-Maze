@@ -4,6 +4,7 @@ import { LEVELS } from './levels'
 // A plain mutable object is enough: React-ECS re-renders every frame.
 
 export interface Session {
+  lobbyTour: boolean // first-visit tour owns the camera and input until Level 1 starts
   communityOpen: boolean // selector owns the camera / controls without starting a game
   communityLevelId: string | null // public community puzzle, distinct from an editor test
   inLobby: boolean // true until a level (or the editor) is opened
@@ -32,6 +33,7 @@ export interface Session {
 }
 
 export const session: Session = {
+  lobbyTour: false,
   communityOpen: false,
   communityLevelId: null,
   inLobby: true,

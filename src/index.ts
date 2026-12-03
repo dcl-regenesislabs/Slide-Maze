@@ -3,7 +3,7 @@ import './shared/messages'
 import { isServer } from '@dcl/sdk/network'
 import { openEditor, setupEditor } from './game/editor'
 import { engine, Transform } from '@dcl/sdk/ecs'
-import { editorDebug } from './game/debug'
+import { editorDebug, offlineDebug, tutorialDebug } from './game/debug'
 import { resolvePlatform } from './hud/platform'
 import { setupLevelStore } from './game/levelStore'
 import { setupWorld } from './game/world'
@@ -43,7 +43,8 @@ export async function main() {
   setupCameraShake()
   setupSoloArea()
   setupEditor()
-  if (!debugEditor) setupLevelStore()
+  if (!offlineDebug()) setupLevelStore()
+  if(tutorialDebug())console.log('[DEBUG] Offline tutorial: first visit forced, no server sync.')
   setupHud()
   setupPortalOverlay()
   if (!debugEditor) {

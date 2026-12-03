@@ -68,8 +68,8 @@ export function setupHud() {
     wasInLobby = session.inLobby
     // The Options menu lives in SideButtons, which unmounts in the editor; drop a stale open flag there so it cannot
     // keep Jump hidden after the editor is opened from the lobby terminal.
-    if (editor.open || session.communityOpen) options.open = false
-    if (session.communityOpen) {
+    if (editor.open || session.communityOpen || session.lobbyTour) options.open = false
+    if (session.communityOpen || session.lobbyTour) {
       welcome.open = false
       soundPanel.open = false
       languagePanel.open = false
@@ -84,16 +84,16 @@ export function setupHud() {
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = session.communityOpen || options.open || editor.panelOpen || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
+    const panelOpen = session.communityOpen || session.lobbyTour || options.open || editor.panelOpen || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
     // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
     session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 
     // --- phone touch controls ---
     // No world-aiming controls in the community selector or top-down editor.
-    const want = !session.communityOpen && ((editor.open && !topDownView.on) || session.inLobby)
+    const want = !session.communityOpen && !session.lobbyTour && ((editor.open && !topDownView.on) || session.inLobby)
     // the top-down view has no avatar to move: no joystick, no jump
     const hideJump = panelOpen || topDownView.on
-    const hideJoystick = topDownView.on || session.communityOpen
+    const hideJoystick = topDownView.on || session.communityOpen || session.lobbyTour
     // Against a block, the phone's Jump button becomes the push button (world.ts reads IA_JUMP as a push there): same
     // place under the thumb, the cube icon, and the avatar does not jump while it is one
     const canPush = pushPrompt.block >= 0 && !hideJump
@@ -148,11 +148,11 @@ export function setupHud() {
     }
     // Only force third person during avatar gameplay. A virtual top-down camera
     // must not be overridden by a CameraModeArea while editing or playtesting.
-    if(!topDownView.on&&!editor.open&&!session.communityOpen&&thirdPersonArea===null){
+    if(!topDownView.on&&!editor.open&&!session.communityOpen&&!session.lobbyTour&&!talk.cinematic&&thirdPersonArea===null){
       thirdPersonArea=engine.addEntity()
       Transform.create(thirdPersonArea,{position:Vector3.create(64,60,64)})
       CameraModeArea.create(thirdPersonArea,{area:Vector3.create(128,120,128),mode:CameraType.CT_THIRD_PERSON})
-    }else if((topDownView.on||editor.open||session.communityOpen)&&thirdPersonArea!==null){
+    }else if((topDownView.on||editor.open||session.communityOpen||session.lobbyTour||talk.cinematic)&&thirdPersonArea!==null){
       engine.removeEntity(thirdPersonArea);thirdPersonArea=null
     }
   })

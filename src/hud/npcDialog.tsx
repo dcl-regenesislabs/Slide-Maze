@@ -1,5 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { currentLine, JUNO, nextLine, talk } from '../game/intro'
+import { session } from '../game/session'
 import { Card, OutlineLabel, PAL, PillButton } from './theme'
 import { F, Portrait, U } from './dialogue'
 import { t as tr } from '../i18n'
@@ -50,7 +51,7 @@ export const NpcDialog = (props: { visible: boolean }) => {
   track(
     line === null
       ? null
-      : { line, withNext: !talk.coach || talk.next, label: last ? tr(talk.cinematic ? 'intro.letsGo' : 'intro.ok') : tr('common.next'), index: talk.index, count: talk.coach ? 0 : talk.lines.length }
+      : { line, withNext: !talk.coach || talk.next, label: last ? tr(talk.cinematic||session.lobbyTour ? 'intro.letsGo' : 'intro.ok') : tr('common.next'), index: talk.index, count: talk.coach ? 0 : talk.lines.length }
   )
   const t = Date.now() - anim.at
   const fold = anim.prev !== null ? CLOSE_MS + HOLD_MS : HOLD_MS

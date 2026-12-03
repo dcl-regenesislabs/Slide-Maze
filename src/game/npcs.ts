@@ -36,7 +36,7 @@ interface Npc {
 
 const npcs: Npc[] = []
 
-/** Solid (blocks walking) or not: the first-visit tutorial (intro.ts) turns Juno's body off while she skates past players. */
+/** Solid (blocks walking) or not for scripted NPC interactions. */
 export function setNpcSolid(id: string, solid: boolean) {
   const npc = npcs.find((n) => n.profile.id === id)
   if (!npc || npc.body === null) return

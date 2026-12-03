@@ -173,7 +173,7 @@ export const ES: Record<string, string> = {
   'mine.edit': 'Editar',
   'mine.delete': 'Borrar',
   'mine.refresh': 'Actualizar',
-  'mine.offlineDebug': 'Editor de prueba sin conexión: funciones del servidor desactivadas.',
+  'mine.offlineDebug': 'Modo debug sin conexión: funciones del servidor desactivadas.',
   'mine.connecting': 'Conectando con el servidor... prueba de nuevo en un momento.',
   'mine.asleep': 'El servidor todavía no responde. Puede tardar unos 15 segundos en despertar. Prueba de nuevo.',
 
@@ -201,9 +201,12 @@ export const ES: Record<string, string> = {
   'welcome.goal': '¡Llévalo a la <b>placa brillante</b> en la <b>menor cantidad de jugadas</b> posible!',
 
   // ---- first-visit tutorial
-  'intro.greet.1': "¡Hola, lo lograste! Soy Juno. Nuestra expedición llegó a esta cueva helada, y aquí abajo todo se desliza.",
-  'intro.greet.2': "La cueva está llena de laberintos de hielo. Te mostraré cómo funcionan.",
-  'intro.greet.3': "Te abriré la puerta de NIVELES. ¡Nos vemos adentro!",
+  'intro.greet.1': "¡Hola, lo lograste! Soy Juno. Bienvenido a nuestra base de expedición.",
+  'intro.greet.2': "Descubrimos esta cueva helada en una expedición. Está llena de laberintos... y algunos secretos.",
+  'intro.greet.3': "Por esta puerta puedes crear tus propios laberintos, probarlos y publicarlos para otros exploradores.",
+  'intro.greet.4': "Aquí encontrarás niveles creados por otros jugadores. ¡Búscalos, juégalos y vota por tus favoritos!",
+  'intro.greet.5': "¿Y ese pingüino? Lo encontramos en una expedición, moviendo un cubo. Ten cuidado... no es muy amigable.",
+  'intro.greet.6': "Pero todo eso lo veremos después. ¡Primero vamos a practicar! Te abriré la puerta de Niveles.",
   'intro.shot.1': "Este es tu primer laberinto. ¡Déjame mostrártelo!",
   'intro.shot.2': "Este es un bloque de hielo. Empújalo y se deslizará hasta que algo lo detenga.",
   'intro.shot.3': "Tienes que empujar el bloque hasta esta placa en el suelo.",

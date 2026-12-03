@@ -1,13 +1,16 @@
-// Select the preview mode before the SDK starts its compiler/watch process.
-// One checkout has one generated bundle; don't change the mode mid-preview.
+// Select one offline preview mode before the SDK starts its compiler/watch.
+// One checkout has one generated bundle; don't change mode mid-preview.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const mode = process.argv[2]
-if (mode !== 'on' && mode !== 'off') throw new Error('Expected on or off')
+if (!['on', 'editor', 'tutorial', 'off'].includes(mode)) throw new Error('Expected editor, tutorial or off')
 const file = new URL('../src/game/debug.ts', import.meta.url)
 const before = readFileSync(file, 'utf8')
-const after = before.replace(/export const DEBUG_EDITOR = (true|false)\b/, 'export const DEBUG_EDITOR = ' + (mode === 'on'))
-if (before === after && !before.includes('export const DEBUG_EDITOR = ' + (mode === 'on'))) {
-  throw new Error('Editor debug flag not found')
+function flag(source, key, value) {
+  const pattern = new RegExp(`export const ${key} = (true|false)\\b`)
+  if (!pattern.test(source)) throw new Error(`${key} flag not found`)
+  return source.replace(pattern, `export const ${key} = ${value}`)
 }
+let after = flag(before, 'DEBUG_EDITOR', mode === 'on' || mode === 'editor')
+after = flag(after, 'DEBUG_TUTORIAL', mode === 'tutorial')
 if (before !== after) writeFileSync(file, after)
