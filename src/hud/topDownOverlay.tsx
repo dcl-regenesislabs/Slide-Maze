@@ -3,11 +3,14 @@ import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { DIR_DELTA, Dir } from '../game/grid'
 import { editor, session } from '../game/session'
-import { paint, refreshCursor } from '../game/editor'
+import { paint } from '../game/editor'
 import { legalDirs, screenAspect, tapArrow, tapBlock, tileScreenHeight, toScreen, topDownUi, topDownView } from '../game/topDown'
 import { levelGeometry, playView } from '../game/world'
 import { REV } from './sprites'
 import { hover, isHovered, press, isPressed } from './theme'
+import { editorViewport } from './editorViewport'
+import { mobile } from './platform'
+import { myLevels } from '../game/levelStore'
 
 // The top-down view's controls, drawn over the 3D picture: a button over every cube (a thin ring; amber when selected)
 // and, around the selected one, an arrow on each side it can be pushed. Positions come from projecting the cubes through
@@ -60,43 +63,78 @@ const EditorCells = () => {
   const h = editor.rows.length
   const w = editor.rows[0].length
   const tileH = tileScreenHeight(floorTop)
+  const frame=editorViewport().board
+  const tileW=tileH/screenAspect()
+  const interactive=!editor.panelOpen&&!myLevels.panelOpen
   const cells = []
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const at = toScreen({ x: origin.x + (x - (w - 1) / 2) * tile, y: floorTop, z: origin.z + ((h - 1) / 2 - y) * tile })
       if (!at) continue
+      // When zoomed, never let a projected cell steal taps from the palette,
+      // side buttons, or the native mobile reserved areas.
+      const l=Math.max(at.left-tileW*.49,frame.left*100),r=Math.min(at.left+tileW*.49,frame.right*100)
+      const t=Math.max(at.top-tileH*.49,frame.top*100),b=Math.min(at.top+tileH*.49,frame.bottom*100)
+      if(r-l<.2||b-t<.2)continue
       const on = editor.hover?.x === x && editor.hover?.y === y
       const anchor = editor.anchor?.x === x && editor.anchor?.y === y
+      const marker=editor.rows[y][x]==='@'?'start':editor.rows[y][x]==='E'?'exit':null
       cells.push(
         <UiEntity
           key={`ed-cell-${x}-${y}`}
-          uiTransform={{ ...boxAt(at.left, at.top, tileH * 0.98), borderWidth: on || anchor ? 3 : 1, borderColor: anchor ? ANCHOR : on ? CELL_HOVER : CELL_LINE, pointerFilter: 'block' }}
+          uiTransform={{ positionType:'absolute',position:{left:`${l}%`,top:`${t}%`},width:`${r-l}%`,height:`${b-t}%`,justifyContent:'center',alignItems:'center',borderWidth:on||anchor?3:1,borderColor:anchor?ANCHOR:on?CELL_HOVER:CELL_LINE,pointerFilter:interactive?'block':'none' }}
           uiBackground={{ color: CLEAR }}
-          onMouseDown={() => {
+          onMouseDown={interactive?() => {
             editor.hover = { x, y } // on a phone there is no hover: the last tapped tile is the one F / the eraser acts on
             paint(x, y)
-            refreshCursor()
-          }}
-          onMouseEnter={() => {
+          }:undefined}
+          onMouseEnter={interactive?() => {
+            if(mobile())return
             editor.hover = { x, y }
-            refreshCursor()
-          }}
-          onMouseLeave={() => {
+          }:undefined}
+          onMouseLeave={interactive?() => {
+            if(mobile())return
             if (editor.hover?.x === x && editor.hover?.y === y) {
               editor.hover = null
-              refreshCursor()
             }
-          }}
-        />
+          }:undefined}
+        >
+          {marker&&<UiEntity uiTransform={{width:'58%',height:'58%',pointerFilter:'none'}}
+             uiBackground={{texture:{src:REV+'editor/'+marker+'.png'},textureMode:'stretch'}}/>}
+        </UiEntity>
       )
     }
   }
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}>{cells}</UiEntity>
 }
 
+/** Full-screen matte above the world, below the board cells and safe-area
+ * HUD. The camera still sees the real 3D level through the central opening.
+ * Unlike a world plane, this also covers the notch/outer parcel areas. */
+const EditorMatte = () => {
+  const {left,right,top,bottom}=editorViewport().board
+  const regions=[
+    {x:0,y:0,w:1,h:top},
+    {x:0,y:bottom,w:1,h:1-bottom},
+    {x:0,y:top,w:left,h:bottom-top},
+    {x:right,y:top,w:1-right,h:bottom-top}
+  ]
+  return <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'none'}}>
+    {regions.map((r,i)=><UiEntity key={`editor-matte-${i}`} uiTransform={{
+      positionType:'absolute',position:{left:`${r.x*100}%`,top:`${r.y*100}%`},
+      width:`${r.w*100}%`,height:`${r.h*100}%`,pointerFilter:'none'
+    }} uiBackground={{color:Color4.Black()}}/>)}
+  </UiEntity>
+}
+
 export const TopDownOverlay = () => {
   if (!topDownView.on || session.inLobby || session.menuOpen) return null
-  if (editor.open) return <EditorCells />
+  if (editor.open) return (
+    <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'none'}}>
+      {mobile()&&<EditorMatte/>}
+      <EditorCells/>
+    </UiEntity>
+  )
   if (session.solved) return null
   const view = playView()
   if (!view) return null

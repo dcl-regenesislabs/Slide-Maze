@@ -1,293 +1,378 @@
 import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { canRedo, canUndo, check, exitEditor, flipH, flipV, newBlank, pickTool, playTest, redo, rotate, rotateTool, stepTool, togglePanel, undo } from '../game/editor'
+import { canRedo, canUndo, check, copyEditorCode, exitEditor, flipH, flipV, importCode, newBlank, pickTool, playTest, redo, resize, rotate, rotateTool, setMode, undo } from '../game/editor'
 import { editor } from '../game/session'
-import { saveCurrentLevel } from '../game/levelStore'
-import { Card, FS, OutlineLabel, PAL, PillButton, S, hover, isHovered, popFactor, popPress } from './theme'
+import { openMyLevels, resetSaveFeedback, saveCurrentLevel, saveFeedback } from '../game/levelStore'
+import { editorView, fitEditorView, panEditorView, zoomEditorView } from '../game/topDown'
+import { t } from '../i18n'
+import { BTN, Img, NineBg } from './sprites'
+import { btnState, Card, hover, isHovered, OutlineLabel, PAL, press } from './theme'
 import { mobile } from './platform'
+import { editorToolsMenu, Rect } from './editorLayout'
+import { editorViewport } from './editorViewport'
 
-// Tile colours (hotbar swatches). They echo the 3D look (ice blue, slate steps, orange blocks) so the grid reads like the level.
-const hex = (h: string) => Color4.create(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255, 1)
-const TOOLS: { tool: string; name: string; color: Color4 }[] = [
-  { tool: '.', name: 'Ice', color: hex('#b8e2f8') },
-  { tool: '#', name: 'Step', color: hex('#4d6688') },
-  { tool: 'O', name: 'Hole', color: hex('#04070f') },
-  { tool: 'F', name: 'Pit', color: hex('#ffb13b') },
-  { tool: 'E', name: 'Exit', color: hex('#33e0ff') },
-  { tool: 'P', name: 'Plate', color: hex('#f2bf33') },
-  { tool: 'S', name: 'Cube', color: hex('#4d5b6b') },
-  { tool: 'B', name: 'Block', color: hex('#ff8c26') },
-  { tool: '@', name: 'Start', color: hex('#4be08a') },
-  { tool: 'N', name: 'Snow', color: hex('#f4fbff') },
-  { tool: 'arrow', name: 'Arrow', color: hex('#33e0ff') },
-  { tool: 'fan', name: 'Fan', color: hex('#8a9bb0') }
-]
-const ARROW_CHARS = '^>v<'
-const FAN_CHARS = 'urdl'
-const FAN_GLYPH: Record<string, string> = { u: 'F^', r: 'F>', d: 'Fv', l: 'F<' }
-const isOn = (tool: string) => (tool === 'arrow' ? ARROW_CHARS.includes(editor.tool) : tool === 'fan' ? FAN_CHARS.includes(editor.tool) : editor.tool === tool)
+const TOOLS=[
+  {id:'.',icon:'ice',category:'terrain'}, {id:'#',icon:'step',category:'terrain'},
+  {id:'O',icon:'hole',category:'terrain'}, {id:'F',icon:'pit',category:'terrain'},
+  {id:'E',icon:'exit',category:'terrain'}, {id:'P',icon:'plate',category:'pieces'},
+  {id:'S',icon:'cube',category:'pieces'}, {id:'B',icon:'block',category:'pieces'},
+  {id:'@',icon:'start',category:'pieces'}, {id:'N',icon:'snow',category:'terrain'},
+  {id:'arrow',icon:'arrow',category:'pieces'}, {id:'fan',icon:'fan',category:'pieces'}
+] as const
+const ARROWS='^>v<',FANS='urdl'
+const currentTool=()=>ARROWS.includes(editor.tool)?'arrow':FANS.includes(editor.tool)?'fan':editor.tool
+const selectedTool=()=>TOOLS.find(tool=>tool.id===currentTool())??TOOLS[0]
+const toolName=(icon:string)=>t('editor.tool.'+icon)
+const label=(key:string)=>t('editor.'+key)
+const dimensions=()=>({w:editor.rows[0]?.length??7,h:editor.rows.length||7})
+const sizeText=()=>{const {w,h}=dimensions();return `${w} × ${h}`}
+const counts=()=>{const all=editor.rows.join('');return `${all.split('B').length-1} / ${all.split('P').length-1}`}
+const title=()=>editor.levelName.trim()||label('untitled')
+const short=(value:string,length:number)=>{const a=Array.from(value);return a.length>length?a.slice(0,length-1).join('')+'…':value}
+const iconFile=(name:string)=>name.startsWith('icons/')?name:'editor/'+name+'.png'
+const feedbackColor=(kind:string)=>kind==='ok'?PAL.good:kind==='bad'?PAL.bad:PAL.dim
+const statColor=()=>feedbackColor(editor.statusKind)
+const absolute=(r:Rect)=>({positionType:'absolute' as const,position:{left:r.x,top:r.y},width:r.w,height:r.h,pointerFilter:'none' as const})
 
-/** One slot of the hotbar along the bottom of the screen. Selected = amber rim. */
-const HotbarSlot = (props: { t: (typeof TOOLS)[number]; n: number; key?: string }) => {
-  const { tool, name, color } = props.t
-  const on = isOn(tool)
-  const id = `tool${tool}`
-  const glyph = tool === 'arrow' ? (ARROW_CHARS.includes(editor.tool) ? editor.tool : editor.lastArrow) : tool === 'fan' ? FAN_GLYPH[FAN_CHARS.includes(editor.tool) ? editor.tool : editor.lastFan] : ''
+/** The same opaque pill sprites used throughout the game. No opacity on the
+ * sliced background: overlapping translucent slices showed vertical seams. */
+const Button=(props:{id:string;label?:string;icon?:string;w:number;h:number;accent?:boolean;danger?:boolean;active?:boolean;disabled?:boolean;onClick:()=>void})=>{
+  const state=btnState(props.id,props.disabled)
+  const kind=props.danger?'danger':props.accent||props.active?'primary':'secondary'
+  const file=state==='disabled'?'buttons/btn_secondary_disabled.png':`buttons/btn_${kind}_${state}.png`
+  const iconH=props.icon?Math.round(props.h*(props.label? .57:.70)):0
+  const textW=Math.max(1,props.w-iconH-(iconH?10:0)-10)
+  const font=Math.max(12,Math.min(mobile()?22:21,Math.floor(textW/Math.max(1,(props.label?.length??1)*.57))))
   return (
-    <UiEntity
-      uiTransform={{ width: S(62), height: S(74), margin: S(2), padding: Math.max(2, S(3)), borderRadius: S(12), pointerFilter: 'block' }}
-      uiBackground={{ color: on ? PAL.amber : isHovered(id) ? PAL.rim : PAL.rimDim }}
-      onMouseDown={() => pickTool(tool)}
-      {...hover(id)}
-    >
-      <UiEntity
-        uiTransform={{ width: '100%', height: '100%', borderRadius: S(9), flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
-        uiBackground={{ color: on ? PAL.panelHi : PAL.panel }}
-      >
-        <UiEntity uiTransform={{ width: S(36), height: S(32), borderRadius: S(7), margin: { bottom: S(3) }, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color }}>
-          {glyph !== '' && <Label value={glyph} fontSize={FS(16)} font="sans-serif" color={hex('#0b1830')} textAlign="middle-center" uiTransform={{ width: '100%', height: '100%' }} />}
-        </UiEntity>
-        <Label value={name} fontSize={FS(12)} font="sans-serif" color={on ? PAL.amber : PAL.text} textAlign="middle-center" uiTransform={{ width: '100%', height: S(18) }} />
+    <UiEntity uiTransform={{width:props.w,height:props.h,flexShrink:0,justifyContent:'center',alignItems:'center',pointerFilter:'block'}}
+      onMouseDown={()=>{if(!props.disabled){press(props.id);props.onClick()}}} {...hover(props.id)}>
+      <NineBg file={file} geo={BTN} l={39} r={39} t={0} b={0} u={props.h/66}/>
+      <UiEntity uiTransform={{width:'100%',height:'100%',flexDirection:'row',justifyContent:'center',alignItems:'center',position:{top:state==='pressed'?3:-1},pointerFilter:'none',opacity:props.disabled ? .70 : 1}}>
+        {props.icon&&<Img file={iconFile(props.icon)} h={iconH} margin={props.label?{right:4}:undefined}/>}
+        {props.label&&<OutlineLabel value={props.label} width={textW} height={props.h} fontSize={font}/>}
       </UiEntity>
     </UiEntity>
   )
 }
-
-/** The hotbar: every item you can place, along the bottom of the screen, like a build-mode toolbar. */
-const Hotbar = () => (
-  <UiEntity uiTransform={{ positionType: 'absolute', position: { bottom: S(10), left: 0 }, width: '100%', flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
-    <Label
-      value="Click: place    E / 1: next / previous item    2: turn arrow or fan    3 / 4: undo / redo"
-      fontSize={FS(14)}
-      font="sans-serif"
-      color={PAL.dim}
-      textAlign="middle-center"
-      uiTransform={{ width: S(900), height: S(24), margin: { bottom: S(2) } }}
-    />
-    <UiEntity uiTransform={{ flexDirection: 'row', justifyContent: 'center', pointerFilter: 'none' }}>
-      {TOOLS.map((t, n) => (
-        <HotbarSlot key={`h${t.tool}`} t={t} n={n} />
-      ))}
-    </UiEntity>
-  </UiEntity>
+const Space=(props:{w?:number;h?:number})=><UiEntity uiTransform={{width:props.w??1,height:props.h??1,flexShrink:0,pointerFilter:'none'}}/>
+const Text=(props:{value:string;w:number|string;h:number;size?:number;color?:Color4;wrap?:boolean})=>(
+  <Label value={props.value} fontSize={props.size??(mobile()?19:18)} color={props.color??PAL.dim} textAlign="middle-center"
+    textWrap={props.wrap?'wrap':'nowrap'} uiTransform={{width:props.w as number|`${number}%`,height:props.h,pointerFilter:'none'}}/>
 )
-
-let fileOpen = false
-let dockCollapsed = false
-const DOCK_W = 350
-
-const rowStyle = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, justifyContent: 'center' as const, width: '100%' as const, pointerFilter: 'none' as const }
-const pill = (id: string, label: string, onClick: () => void, o: { accent?: boolean; danger?: boolean; w?: number } = {}) => (
-  <PillButton id={id} label={label} width={S(o.w ?? 74)} height={S(36)} accent={o.accent} danger={o.danger} onClick={onClick} margin={{ right: S(4), bottom: S(4) }} />
-)
-
-/** Desktop: the main editor panel on the right. Collapses to one small button. */
-const Dock = () => {
-  if (dockCollapsed) {
-    return (
-      <UiEntity uiTransform={{ positionType: 'absolute', position: { top: S(10), right: S(12) }, pointerFilter: 'none' }}>
-        <PillButton id="ed-expand" label="Editor +" width={S(140)} height={S(42)} accent onClick={() => (dockCollapsed = false)} />
+const turnable=()=>currentTool()==='arrow'||currentTool()==='fan'
+const direction=(tool:string)=>{
+  const i=tool==='arrow'?ARROWS.indexOf(editor.lastArrow):tool==='fan'?FANS.indexOf(editor.lastFan):-1
+  return i>=0?['↑','→','↓','←'][i]:''
+}
+const TileSlot=(props:{tool:typeof TOOLS[number];width:number;height:number;key?:string})=>{
+  const selected=props.tool.id===currentTool(),id='ed-tile-'+props.tool.id
+  const arrow=direction(props.tool.id)
+  return (
+    <UiEntity uiTransform={{width:props.width,height:props.height,flexShrink:0,borderWidth:selected?3:2,borderColor:selected?PAL.amber:isHovered(id)?PAL.rim:PAL.rimDim,borderRadius:10,
+       flexDirection:'column',justifyContent:'center',alignItems:'center',pointerFilter:'block'}}
+      uiBackground={{color:selected?PAL.panelHi:PAL.panel}}
+      onMouseDown={()=>pickTool(props.tool.id)} {...hover(id)}>
+      <UiEntity uiTransform={{width:'100%',height:Math.round(props.height*.62),justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
+        <Img file={iconFile(props.tool.icon)} h={Math.round(props.height*.60)}/>
+        {arrow&&<UiEntity uiTransform={{positionType:'absolute',position:{right:4,bottom:0},width:29,height:28,borderRadius:8,justifyContent:'center',alignItems:'center',pointerFilter:'none'}}
+          uiBackground={{color:PAL.outline}}><OutlineLabel value={arrow} width={28} height={28} fontSize={20} color={PAL.amber}/></UiEntity>}
       </UiEntity>
-    )
+      <Text value={toolName(props.tool.icon)} w="100%" h={Math.round(props.height*.27)} size={mobile()?18:17} color={selected?PAL.amber:PAL.text}/>
+    </UiEntity>
+  )
+}
+
+type Modal='tools'|'save'|'resize'|'new'|'code'|'exit'|'check'|'testError'
+let modal:Modal='tools'
+let newW=7,newH=7
+let saveName='',ignoreSubmittedClear=false
+function openModal(which:Modal){
+  if(which==='save'){resetSaveFeedback();saveName=editor.levelName;ignoreSubmittedClear=false}
+  if(which==='code'){editor.importText='';editor.status='';editor.statusKind='info'}
+  modal=which;editor.panelOpen=true
+}
+function closeModal(){editor.panelOpen=false}
+function submitSave(){
+  if(saveFeedback.pendingSince)return
+  editor.levelName=saveName
+  saveCurrentLevel()
+}
+function changeSaveName(value:string){
+  if(ignoreSubmittedClear){
+    ignoreSubmittedClear=false
+    if(!value)return
   }
-  const height = S(222) + (fileOpen ? S(88) : 0)
-  const statusColor = editor.statusKind === 'ok' ? PAL.good : editor.statusKind === 'bad' ? hex('#ff8a7a') : PAL.dim
+  if(saveFeedback.pendingSince)return
+  saveName=value.slice(0,24)
+  resetSaveFeedback()
+}
+function runCheck(){openModal('check');check()}
+function runTest(){playTest();if(editor.open&&editor.statusKind==='bad')openModal('testError')}
+
+const Header=(props:{layout:ReturnType<typeof editorViewport>})=>{
+  const {header,actions}=props.layout
+  const phone=mobile()
+  const titleSize=Math.max(19,Math.min(phone?29:34,Math.floor(header.w/(label('title').length*.6))))
   return (
-    <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
-      <UiEntity uiTransform={{ positionType: 'absolute', position: { top: S(10), right: S(12) }, width: S(DOCK_W), height, pointerFilter: 'none' }}>
-        <Card width="100%" height="100%" pad={S(10)} block justify="flex-start">
-          <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', pointerFilter: 'none' }}>
-            <OutlineLabel value="LEVEL EDITOR" fontSize={FS(20)} color={PAL.amber} width={S(200)} height={S(32)} align="middle-left" />
-            <PillButton id="ed-collapse" label="Hide -" width={S(90)} height={S(34)} onClick={() => (dockCollapsed = true)} />
-          </UiEntity>
-          <UiEntity uiTransform={{ ...rowStyle, margin: { top: S(4) } }}>
-            {pill('ed-play', 'Play', playTest, { accent: true })}
-            {pill('ed-check', 'Check', check, { accent: true })}
-            {pill('ed-undo', 'Undo', undo)}
-            {pill('ed-redo', 'Redo', redo)}
-          </UiEntity>
-          <Label value={editor.status} fontSize={FS(14)} font="sans-serif" color={statusColor} textAlign="middle-center" textWrap="wrap" uiTransform={{ width: '100%', height: S(44) }} />
-          <UiEntity uiTransform={rowStyle}>
-            {pill('ed-file', fileOpen ? 'Less' : 'More', () => (fileOpen = !fileOpen), { w: 104 })}
-            {pill('ed-exit', 'Exit', exitEditor, { danger: true, w: 104 })}
-          </UiEntity>
-          {fileOpen ? (
-            <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
-              <Input
-                placeholder="Level name (to save)"
-                value={editor.levelName}
-                onChange={(v) => {
-                  editor.levelName = v
-                }}
-                fontSize={FS(15)}
-                color={PAL.text}
-                placeholderColor={PAL.dim}
-                uiTransform={{ width: '100%', height: S(34), margin: { bottom: S(4) } }}
-                uiBackground={{ color: PAL.outline }}
-              />
-              <UiEntity uiTransform={rowStyle}>{pill('ed-save', 'Save', saveCurrentLevel, { accent: true, w: 140 })}</UiEntity>
-            </UiEntity>
-          ) : null}
-        </Card>
+    <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'none'}}>
+      <UiEntity uiTransform={{...absolute(header),flexDirection:'column',alignItems:'center',justifyContent:'center'}}>
+        <OutlineLabel value={label('title')} width="100%" height={Math.round(header.h*.55)} fontSize={titleSize} color={PAL.amber}/>
+        <Text value={short(title(),phone?20:28)+' · '+sizeText()} w="100%" h={Math.round(header.h*.35)} size={phone?18:21}/>
+      </UiEntity>
+      <UiEntity uiTransform={{...absolute(actions),flexDirection:'row',justifyContent:'flex-end',alignItems:'center'}}>
+        {!phone&&<Button id="ed-undo" icon="undo" w={57} h={50} disabled={!canUndo()} onClick={undo}/>}
+        {!phone&&<Space w={10}/>}
+        {!phone&&<Button id="ed-redo" icon="redo" w={57} h={50} disabled={!canRedo()} onClick={redo}/>}
+        {!phone&&<Space w={14}/>}
+        <Button id="ed-check" icon="icons/icon_check.png" label={label('check')} w={phone?112:139} h={phone?49:52} disabled={editor.checking} onClick={runCheck}/>
+        <Space w={10}/>
+        <Button id="ed-test" icon="icons/icon_play.png" label={label('test')} w={phone?105:139} h={phone?49:52} accent onClick={runTest}/>
+        {phone&&<Space w={12}/>}
+        {phone&&<Button id="ed-menu" icon="menu" active={editor.panelOpen&&modal==='tools'} w={55} h={49} onClick={()=>openModal('tools')}/>}
       </UiEntity>
     </UiEntity>
   )
 }
 
-// ---- Phone layout ----
-// No keys and no hover on a phone, so the editor is built from taps: a Last Gate style card at the bottom shows the
-// selected tile with < > arrows to swap it (tap a tile in the 3D view to place it; "Ice" erases), a slim bar at the
-// top holds the everyday actions, and the rest sits behind Menu / Tools. Sizes are canvas pixels (1600x720).
-const SwapArrow = (props: { id: string; glyph: string; step: number }) => {
-  const k = popFactor(props.id, 0.2)
-  const size = Math.round(84 * k)
+const Palette=(props:{rect:Rect})=>{
+  const phone=mobile()
+  const list=phone?TOOLS.filter(tool=>tool.category===editor.category):TOOLS
+  const padding=10,gap=phone?8:7
+  const slotW=Math.floor((props.rect.w-padding*2-gap*(list.length-1))/list.length)
+  const slotH=phone?72:79
   return (
-    <UiEntity
-      uiTransform={{ width: size, height: size, margin: { left: 8, right: 8 }, padding: 4, borderRadius: 22, pointerFilter: 'block' }}
-      uiBackground={{ color: PAL.amber }}
-      onMouseDown={() => {
-        popPress(props.id)
-        stepTool(props.step)
-      }}
-    >
-      <UiEntity uiTransform={{ width: '100%', height: '100%', borderRadius: 18, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color: PAL.panel }}>
-        <Label value={props.glyph} fontSize={44} font="sans-serif" color={PAL.amber} textAlign="middle-center" uiTransform={{ width: 60, height: 54 }} />
-      </UiEntity>
-    </UiEntity>
-  )
-}
-
-let lastTool = ''
-const TileCard = () => {
-  const id = ARROW_CHARS.includes(editor.tool) ? 'arrow' : FAN_CHARS.includes(editor.tool) ? 'fan' : editor.tool
-  if (editor.tool !== lastTool) {
-    if (lastTool !== '') popPress('tilecard')
-    lastTool = editor.tool
-  }
-  const idx = Math.max(0, TOOLS.findIndex((t) => t.tool === id))
-  const t = TOOLS[idx]
-  const turnable = id === 'arrow' || id === 'fan'
-  const glyph = turnable ? (id === 'arrow' ? editor.tool : FAN_GLYPH[editor.tool]) : ''
-  const k = popFactor('tilecard', 0.08)
-  return (
-    <UiEntity uiTransform={{ positionType: 'absolute', position: { bottom: 14, left: 0 }, width: '100%', flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
-      {turnable ? <PillButton id="ed-turn" label="Turn" width={150} height={50} accent onClick={rotateTool} margin={{ bottom: 6 }} /> : null}
-      <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-        <SwapArrow id="tool-prev" glyph="<" step={-1} />
-        <Card width={Math.round(250 * k)} height={Math.round(130 * k)} rim={PAL.amber} block>
-          <UiEntity uiTransform={{ width: 64, height: 52, borderRadius: 10, margin: { bottom: 4 }, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color: t.color }}>
-            {glyph !== '' && <Label value={glyph} fontSize={26} font="sans-serif" color={hex('#0b1830')} textAlign="middle-center" uiTransform={{ width: '100%', height: '100%' }} />}
+    <UiEntity uiTransform={{...absolute(props.rect),flexDirection:'column',justifyContent:'flex-end',alignItems:'center'}}>
+      {phone?(
+        <UiEntity uiTransform={{width:'100%',height:34,flexDirection:'row',alignItems:'center',justifyContent:'space-between',pointerFilter:'none'}}>
+          <UiEntity uiTransform={{width:Math.max(0,Math.round((props.rect.w-220)/2)),height:34,flexDirection:'column',justifyContent:'center',pointerFilter:'none'}}>
+            <OutlineLabel value={toolName(selectedTool().icon)} color={PAL.amber} width="100%" height={20} fontSize={19} align="middle-left"/>
+            {editor.status&&<Label value={short(editor.status,32)} color={statColor()} fontSize={14} textAlign="middle-left" textWrap="nowrap" uiTransform={{width:'100%',height:17,pointerFilter:'none'}}/>}
           </UiEntity>
-          <OutlineLabel value={t.name} fontSize={26} color={PAL.amber} width={230} height={32} />
-          <Label value={`${idx + 1} / ${TOOLS.length}`} fontSize={18} font="sans-serif" color={PAL.dim} textAlign="middle-center" uiTransform={{ width: 230, height: 20 }} />
-        </Card>
-        <SwapArrow id="tool-next" glyph=">" step={1} />
-      </UiEntity>
-    </UiEntity>
-  )
-}
-
-// Phone: a column at the top right (Play, Check, Undo, Redo, More) with a second column of extras beside it, a status
-// line under the stat pills, and a tools window (flip, rotate, new, name and Save).
-let moreOpen = false
-
-const MobileBar = () => {
-  const w = S(132)
-  const h = S(42)
-  const m = { bottom: S(6) }
-  const b = (id: string, label: string, onClick: () => void, o: { accent?: boolean; danger?: boolean } = {}) => (
-    <PillButton id={id} label={label} width={w} height={h} accent={o.accent} danger={o.danger} onClick={onClick} margin={m} />
-  )
-  return (
-    <UiEntity uiTransform={{ positionType: 'absolute', position: { top: S(10), right: S(12) }, flexDirection: 'row', alignItems: 'flex-start', pointerFilter: 'none' }}>
-      {moreOpen ? (
-        <UiEntity uiTransform={{ flexDirection: 'column', margin: { right: S(8) }, pointerFilter: 'none' }}>
-          {b('ed-tools', editor.panelOpen ? 'Tools <' : 'Tools', togglePanel)}
-          {b('ed-exit', 'Exit', exitEditor, { danger: true })}
+          <UiEntity uiTransform={{flexDirection:'row',alignItems:'center',height:34,pointerFilter:'none'}}>
+            <Button id="ed-terrain" label={label('terrain')} w={105} h={31} active={editor.category==='terrain'} onClick={()=>editor.category='terrain'}/>
+            <Space w={10}/>
+            <Button id="ed-pieces" label={label('pieces')} w={105} h={31} active={editor.category==='pieces'} onClick={()=>editor.category='pieces'}/>
+          </UiEntity>
+          <OutlineLabel value={counts()} color={PAL.dim} width={Math.max(0,Math.round((props.rect.w-220)/2))} height={30} fontSize={20} align="middle-right"/>
         </UiEntity>
-      ) : null}
-      <UiEntity uiTransform={{ flexDirection: 'column', pointerFilter: 'none' }}>
-        {b('ed-play', 'Play', playTest, { accent: true })}
-        {b('ed-check', 'Check', check, { accent: true })}
-        {b('ed-undo', canUndo() ? 'Undo' : 'Undo -', undo)}
-        {b('ed-redo', canRedo() ? 'Redo' : 'Redo -', redo)}
-        {b('ed-more', moreOpen ? 'Close' : 'More', () => (moreOpen = !moreOpen), { danger: moreOpen })}
-      </UiEntity>
-    </UiEntity>
-  )
-}
-
-/** One line of feedback under the stat pills (top centre). */
-const StatusLine = () => {
-  const color = editor.statusKind === 'ok' ? PAL.good : editor.statusKind === 'bad' ? hex('#ff8a7a') : PAL.text
-  return (
-    <UiEntity uiTransform={{ positionType: 'absolute', position: { top: S(78), left: 0 }, width: '100%', height: S(38), justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}>
-      <OutlineLabel value={editor.status} fontSize={FS(18)} color={color} width={S(900)} height={S(34)} />
-    </UiEntity>
-  )
-}
-
-/** Level tools as a centred two column window: flip, rotate, naming, saving, importing and exporting. */
-const MobileTools = () => {
-  const mp = (id: string, label: string, onClick: () => void, o: { accent?: boolean; w?: number } = {}) => (
-    <PillButton id={id} label={label} width={o.w ?? 116} height={52} accent={o.accent} onClick={onClick} margin={{ right: 6, bottom: 6 }} />
-  )
-  const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, width: '100%' as const, margin: { bottom: 8 }, pointerFilter: 'none' as const }
-  const W = 1100
-  const H = 380
-  return (
-    <UiEntity uiTransform={{ positionType: 'absolute', position: { top: '50%', left: '50%' }, margin: { top: -H / 2, left: -W / 2 }, width: W, height: H, pointerFilter: 'none' }}>
-      <Card width="100%" height="100%" pad={20} block justify="flex-start">
-        <OutlineLabel value="LEVEL TOOLS" fontSize={28} color={PAL.amber} width="100%" height={40} />
-        <UiEntity uiTransform={{ flexDirection: 'row', width: '100%', margin: { top: 10 }, pointerFilter: 'none' }}>
-          <UiEntity uiTransform={{ width: 520, flexDirection: 'column', margin: { right: 20 }, pointerFilter: 'none' }}>
-            <UiEntity uiTransform={row}>
-              {mp('ed-fliph', 'Flip H', flipH)}
-              {mp('ed-flipv', 'Flip V', flipV)}
-              {mp('ed-rot', 'Rotate', rotate)}
-              {mp('ed-new', 'New', () => newBlank(7, 7))}
-            </UiEntity>
-          </UiEntity>
-          <UiEntity uiTransform={{ width: 480, flexDirection: 'column', pointerFilter: 'none' }}>
-            <Input
-              placeholder="Level name (to save)"
-              value={editor.levelName}
-              onChange={(v) => {
-                editor.levelName = v
-              }}
-              fontSize={22}
-              color={PAL.text}
-              placeholderColor={PAL.dim}
-              uiTransform={{ width: '100%', height: 54, margin: { bottom: 8 } }}
-              uiBackground={{ color: PAL.outline }}
-            />
-            {mp('ed-save', 'Save', saveCurrentLevel, { accent: true, w: 260 })}
-          </UiEntity>
+      ):(
+        <UiEntity uiTransform={{width:'100%',height:29,flexDirection:'row',justifyContent:'space-between',alignItems:'center',pointerFilter:'none'}}>
+          <OutlineLabel value={label('tools')+' · '+toolName(selectedTool().icon)} fontSize={20} color={PAL.amber} width="34%" height={27} align="middle-left"/>
+          <OutlineLabel value={editor.status||label('shortcuts')} fontSize={17} color={editor.status?statColor():PAL.dim} width="66%" height={27} align="middle-right"/>
         </UiEntity>
-        <PillButton id="ed-tools-close" label="Close" danger width={160} height={52} onClick={togglePanel} margin={{ top: 4 }} />
+      )}
+      <Space h={8}/>
+      <Card width={props.rect.w} height={slotH+padding*2} pad={padding} block>
+        <UiEntity uiTransform={{width:'100%',height:slotH,flexDirection:'row',justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
+          {list.map((tool,i)=><UiEntity key={tool.id} uiTransform={{width:slotW,height:slotH,margin:{right:i<list.length-1?gap:0},flexShrink:0,pointerFilter:'none'}}><TileSlot tool={tool} width={slotW} height={slotH}/></UiEntity>)}
+        </UiEntity>
       </Card>
     </UiEntity>
   )
 }
 
-const MobileEditorUI = () => (
-  <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
-    <MobileBar />
-    <StatusLine />
-    {!editor.panelOpen && <TileCard />}
-    {editor.panelOpen && <MobileTools />}
+const ModeButtons=(props:{w:number;h:number;row?:boolean})=>(
+  <UiEntity uiTransform={{flexDirection:props.row?'row':'column',alignItems:'center',justifyContent:'center',pointerFilter:'none'}}>
+    <Button id="ed-paint" icon="paint" label={label('paint')} w={props.w} h={props.h} active={editor.mode==='paint'} onClick={()=>setMode('paint')}/>
+    <Space w={props.row?8:1} h={props.row?1:10}/>
+    <Button id="ed-area" icon="area" label={label('area')} w={props.w} h={props.h} active={editor.mode==='rect'} onClick={()=>setMode('rect')}/>
   </UiEntity>
 )
-
-/** The whole editor interface: desktop gets the docked panel and hotbar, phones the column, tile card and tools window. */
-export const EditorUI = () =>
-  mobile() ? (
-    <MobileEditorUI />
-  ) : (
-    <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
-      <Dock />
-      <Hotbar />
+const Feedback=(props:{w:number;h:number;value:string;kind:string})=>(
+  <Text value={props.value} w={props.w} h={props.h} size={18} color={feedbackColor(props.kind)} wrap/>
+)
+const Dock=(props:{rect:Rect})=>{
+  const w=props.rect.w,pad=14,inner=w-pad*2
+  return (
+    <UiEntity uiTransform={absolute(props.rect)}>
+      <Card width={w} height={props.rect.h} pad={pad} justify="flex-start" block>
+        <OutlineLabel value={toolName(selectedTool().icon)} fontSize={26} color={PAL.amber} width="100%" height={32} align="middle-left"/>
+        <ModeButtons w={Math.floor((inner-8)/2)} h={44} row/>
+        <Space h={6}/>
+        <Button id="ed-turn" icon="turn" label={label('turn')} w={inner-8} h={44} disabled={!turnable()} onClick={rotateTool}/>
+        <Space h={10}/>
+        <UiEntity uiTransform={{width:'100%',height:1,pointerFilter:'none'}} uiBackground={{color:PAL.rimDim}}/>
+        <Space h={8}/>
+        <UiEntity uiTransform={{width:'100%',height:26,flexDirection:'row',alignItems:'center',pointerFilter:'none'}}>
+          <OutlineLabel value={label('counts')} fontSize={17} width="70%" height={26} align="middle-left"/>
+          <OutlineLabel value={counts()} color={PAL.amber} width="30%" height={26} fontSize={18} align="middle-right"/>
+        </UiEntity>
+        <Space h={10}/>
+        <Button id="ed-save" icon="save" label={label('save')} w={inner-8} h={46} accent onClick={()=>openModal('save')}/>
+        <Space h={6}/>
+        <Button id="ed-tools" icon="icons/icon_chevron.png" label={label('levelTools')} w={inner-8} h={46} active={editor.panelOpen&&modal==='tools'} onClick={()=>openModal('tools')}/>
+      </Card>
     </UiEntity>
   )
+}
 
-export const editorAvailable = () => true
+/** Actions, not settings: selecting a row executes it or opens its specific
+ * form. A transparent dismissal layer prevents accidental painting. */
+const ToolsDropdown=(props:{layout:ReturnType<typeof editorViewport>})=>{
+  const phone=mobile(),rect=editorToolsMenu(props.layout,phone)
+  const perform=(fn:()=>void)=>()=>{closeModal();fn()}
+  const entries:{id:string;key:string;icon?:string;fn:()=>void;danger?:boolean}[]=[
+    ...(phone?[{id:'save',key:'save',icon:'save',fn:()=>openModal('save')}]:[]),
+    {id:'new',key:'new',icon:'plus',fn:()=>{newW=7;newH=7;openModal('new')}},
+    {id:'resize',key:'resize',icon:'fit',fn:()=>openModal('resize')},
+    {id:'load',key:'myLevels',icon:'icons/icon_levels.png',fn:perform(openMyLevels)},
+    {id:'code',key:'code',icon:'icons/icon_code.png',fn:()=>openModal('code')},
+    {id:'flipH',key:'flipH',fn:perform(flipH)},
+    {id:'flipV',key:'flipV',fn:perform(flipV)},
+    {id:'rotate',key:'rotate',icon:'turn',fn:perform(rotate)},
+    {id:'exit',key:'exit',icon:'icons/icon_lobby.png',fn:()=>openModal('exit'),danger:true}
+  ]
+  return (
+    <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'none'}}>
+      <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'block'}} onMouseDown={closeModal}/>
+      <UiEntity uiTransform={absolute(rect)}>
+        <Card width={rect.w} height={rect.h} pad={rect.pad} justify="flex-start" block>
+          {entries.map(entry=>{
+            const id='ed-dropdown-'+entry.id
+            return <UiEntity key={id} uiTransform={{width:'100%',height:rect.rowH,flexShrink:0,justifyContent:'center',alignItems:'center',borderWidth:1,
+              borderColor:entry.danger?PAL.badDark:PAL.rimDim,borderRadius:6,pointerFilter:'block'}}
+              uiBackground={{color:isHovered(id)?PAL.panelHi:entry.danger?Color4.create(.24,.09,.16,1):PAL.panel}}
+              onMouseDown={()=>{press(id);entry.fn()}} {...hover(id)}>
+              <UiEntity uiTransform={{width:'100%',height:'100%',flexDirection:'row',alignItems:'center',padding:{left:10,right:8},pointerFilter:'none'}}>
+                <UiEntity uiTransform={{width:30,height:rect.rowH,justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
+                  {entry.icon&&<Img file={iconFile(entry.icon)} h={Math.min(24,rect.rowH-10)}/>}
+                </UiEntity>
+                <OutlineLabel value={label(entry.key)} color={entry.danger?PAL.bad:PAL.text} width={rect.w-2*rect.pad-50} height={rect.rowH} fontSize={Math.max(13,Math.min(phone?18:19,Math.floor((rect.w-2*rect.pad-50)/(label(entry.key).length*.57))))} align="middle-left"/>
+              </UiEntity>
+            </UiEntity>
+          })}
+        </Card>
+      </UiEntity>
+    </UiEntity>
+  )
+}
+const Pan=(props:{w:number})=>{
+  if(editorView.zoom<=1)return null
+  const unit=Math.min(42,Math.floor((props.w-6)/2))
+  return (
+    <UiEntity uiTransform={{width:props.w,flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+      <Space h={9}/>
+      <Button id="ed-pan-n" label="↑" w={unit} h={unit} onClick={()=>panEditorView(0,-1)}/>
+      <Space h={5}/>
+      <UiEntity uiTransform={{flexDirection:'row',alignItems:'center',pointerFilter:'none'}}>
+        <Button id="ed-pan-w" label="←" w={unit} h={unit} onClick={()=>panEditorView(-1,0)}/><Space w={6}/>
+        <Button id="ed-pan-e" label="→" w={unit} h={unit} onClick={()=>panEditorView(1,0)}/>
+      </UiEntity>
+      <Space h={5}/>
+      <Button id="ed-pan-s" label="↓" w={unit} h={unit} onClick={()=>panEditorView(0,1)}/>
+    </UiEntity>
+  )
+}
+const Zoom=(props:{w:number;phone:boolean})=>{
+  const small=props.phone?Math.floor((props.w-8)/2):props.w
+  return (
+    <UiEntity uiTransform={{width:props.w,flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+      <UiEntity uiTransform={{flexDirection:props.phone?'row':'column',alignItems:'center',pointerFilter:'none'}}>
+        <Button id="ed-zoom-in" icon="plus" w={small} h={props.phone?42:48} disabled={editorView.zoom>=4} onClick={()=>zoomEditorView(.5)}/>
+        <Space w={props.phone?8:1} h={props.phone?1:10}/>
+        <Button id="ed-zoom-out" icon="minus" w={small} h={props.phone?42:48} disabled={editorView.zoom<=1} onClick={()=>zoomEditorView(-.5)}/>
+      </UiEntity>
+      <Space h={9}/>
+      <Button id="ed-fit" icon="fit" label={props.phone?label('fit'):undefined} w={props.w} h={props.phone?47:48} onClick={fitEditorView}/>
+      <Pan w={props.phone?props.w:84}/>
+    </UiEntity>
+  )
+}
+const SideControls=(props:{layout:ReturnType<typeof editorViewport>})=>{
+  const phone=mobile(),left=props.layout.leftTools,right=props.layout.rightTools
+  if(!phone)return <UiEntity uiTransform={{...absolute(left),flexDirection:'column',alignItems:'center'}}><Zoom w={left.w} phone={false}/></UiEntity>
+  return (
+    <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'none'}}>
+      <UiEntity uiTransform={{...absolute(left),flexDirection:'column',alignItems:'center'}}>
+        <ModeButtons w={left.w} h={47}/>
+        <Space h={10}/>
+        <Button id="ed-turn" icon="turn" label={label('turn')} w={left.w} h={47} disabled={!turnable()} onClick={rotateTool}/>
+      </UiEntity>
+      <UiEntity uiTransform={{...absolute(right),flexDirection:'column',alignItems:'center'}}>
+        <Button id="ed-undo" icon="undo" label={label('undo')} w={right.w} h={47} disabled={!canUndo()} onClick={undo}/>
+        <Space h={10}/>
+        <Button id="ed-redo" icon="redo" label={label('redo')} w={right.w} h={47} disabled={!canRedo()} onClick={redo}/>
+        <Space h={10}/>
+        <Zoom w={right.w} phone/>
+      </UiEntity>
+    </UiEntity>
+  )
+}
+
+const ModalTitle:Record<Modal,string>={tools:'levelTools',save:'save',resize:'resize',new:'new',code:'code',exit:'exit',check:'check',testError:'test'}
+const Dialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
+  const phone=mobile(),w=Math.min(phone?710:660,props.layout.width*.86)
+  const h=Math.min(modal==='save'?345:modal==='code'?360:modal==='check'||modal==='testError'?208:modal==='exit'?290:330,props.layout.height-48)
+  const inner=w-32,buttonW=Math.floor((inner-24)/3)
+  const action=(id:string,key:string,fn:()=>void,accent=false,danger=false)=><Button id={id} label={label(key)} w={buttonW} h={46} onClick={fn} accent={accent} danger={danger}/>
+  const field=(name:string,value:string,onChange:(v:string)=>void,onSubmit?:(v:string)=>void)=><Input placeholder={name} value={value} color={PAL.outline} placeholderColor={Color4.create(.27,.38,.53,1)} fontSize={22} onChange={onChange} onSubmit={onSubmit}
+    uiTransform={{width:'100%',height:49,margin:{top:4,bottom:8},padding:{left:12,right:12},borderWidth:2,borderColor:PAL.rim,borderRadius:8}} uiBackground={{color:Color4.create(.90,.96,1,1)}}/>
+  const row=(children:any)=><UiEntity uiTransform={{width:'100%',height:56,flexDirection:'row',alignItems:'center',justifyContent:'space-between',pointerFilter:'none'}}>{children}</UiEntity>
+  const back=()=>openModal('tools')
+  return (
+    <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0,right:0,bottom:0},flexDirection:'column',alignItems:'center',justifyContent:'center',padding:{bottom:phone&&modal==='save'?96:0},pointerFilter:'block'}}
+      uiBackground={{color:Color4.create(0,0,0,.68)}}>
+      <Card width={w} height={h} pad={16} justify="flex-start" block>
+        <OutlineLabel value={label(ModalTitle[modal]).toUpperCase()} color={PAL.amber} width="100%" height={38} fontSize={29}/>
+        <Space h={6}/>
+        {modal==='save'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
+          <OutlineLabel value={label('name')} width="100%" height={28} fontSize={20} align="middle-left"/>
+          {field(label('namePlaceholder'),saveName,changeSaveName,v=>{if(!saveFeedback.pendingSince){saveName=v.slice(0,24);ignoreSubmittedClear=true;submitSave()}})}
+          <Text value={label('saveHint')} w="100%" h={36} wrap size={17}/>
+          <Space h={6}/>
+          <Button id="ed-save-confirm" icon="save" label={label('save')} w={Math.min(250,inner)} h={47} accent disabled={!!saveFeedback.pendingSince} onClick={submitSave}/>
+          <Feedback w={inner} h={40} value={saveFeedback.text} kind={saveFeedback.kind}/>
+        </UiEntity>}
+        {modal==='resize'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
+          <Text value={sizeText()} w="100%" h={32} size={23}/>
+          {row([action('ed-w-minus','widthMinus',()=>resize(-1,0)),<Text value={label('width')} w={buttonW} h={46}/>,action('ed-w-plus','widthPlus',()=>resize(1,0))])}
+          {row([action('ed-h-minus','heightMinus',()=>resize(0,-1)),<Text value={label('height')} w={buttonW} h={46}/>,action('ed-h-plus','heightPlus',()=>resize(0,1))])}
+          <Text value={label('resizeHint')} w="100%" h={30} wrap size={17}/>
+        </UiEntity>}
+        {modal==='new'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
+          <Text value={`${newW} × ${newH}`} w="100%" h={32} size={23}/>
+          {row([action('ed-new-w-minus','widthMinus',()=>newW=Math.max(5,newW-1)),<Text value={label('width')} w={buttonW} h={46}/>,action('ed-new-w-plus','widthPlus',()=>newW=Math.min(31,newW+1))])}
+          {row([action('ed-new-h-minus','heightMinus',()=>newH=Math.max(5,newH-1)),<Text value={label('height')} w={buttonW} h={46}/>,action('ed-new-h-plus','heightPlus',()=>newH=Math.min(31,newH+1))])}
+          <Button id="ed-new-confirm" label={label('create')} w={210} h={44} accent onClick={()=>{newBlank(newW,newH);closeModal()}}/>
+        </UiEntity>}
+        {modal==='code'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
+          <Text value={label('codeHint')} w="100%" h={42} size={18} wrap/>
+          {field(label('pasteCode'),editor.importText,v=>editor.importText=v.slice(0,4096),v=>{importCode(v.slice(0,4096));if(editor.statusKind==='ok')closeModal()})}
+          <UiEntity uiTransform={{flexDirection:'row',justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
+            <Button id="ed-import" label={label('import')} w={170} h={46} accent onClick={()=>{importCode(editor.importText);if(editor.statusKind==='ok')closeModal()}}/>
+            <Space w={15}/><Button id="ed-copy" label={label('copy')} icon="icons/icon_code.png" w={190} h={46} onClick={copyEditorCode}/>
+          </UiEntity>
+          <Space h={8}/><Feedback w={inner} h={55} value={editor.status} kind={editor.statusKind}/>
+        </UiEntity>}
+        {modal==='exit'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
+          <Text value={label('exitHint')} w="100%" h={72} wrap size={21}/>
+          <Button id="ed-exit-confirm" label={label('exit')} w={220} h={48} danger onClick={()=>{closeModal();exitEditor()}}/>
+        </UiEntity>}
+        {(modal==='check'||modal==='testError')&&<Feedback w={inner} h={80} value={editor.status} kind={editor.statusKind}/>}
+        <Space h={8}/>
+        <UiEntity uiTransform={{width:'100%',flexDirection:'row',justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
+          {modal!=='check'&&modal!=='testError'&&<Button id="ed-modal-back" label={label('back')} w={142} h={43} onClick={back}/>}
+          {modal!=='check'&&modal!=='testError'&&<Space w={12}/>}
+          <Button id="ed-modal-close" label={t('common.close')} w={145} h={43} onClick={closeModal}/>
+        </UiEntity>
+      </Card>
+    </UiEntity>
+  )
+}
+
+/** A dedicated editor HUD, independent of the gameplay HUD and shared camera layout. */
+export const EditorUI=()=>{
+  const layout=editorViewport()
+  if(editor.panelOpen&&modal!=='tools')return <Dialog layout={layout}/>
+  return (
+    <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}>
+      <Header layout={layout}/>
+      <SideControls layout={layout}/>
+      {!mobile()&&<Dock rect={layout.dock}/>}
+      <Palette rect={layout.tray}/>
+      {editor.panelOpen&&modal==='tools'&&<ToolsDropdown layout={layout}/>}
+    </UiEntity>
+  )
+}
+
+export const editorAvailable=()=>true

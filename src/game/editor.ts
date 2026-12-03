@@ -1,20 +1,21 @@
 // In-game level editor: actions only (the panel is hud/editorPanel.tsx, the state is `editor` in session.ts).
 // Opened by walking through the lobby's Editor door (lobbyDoors.ts). It edits in the top-down view: the camera looks straight down on the level, the avatar
 // is hidden, and the tiles are painted by clicking (tapping) them on screen (the cell buttons are drawn by
-// hud/topDownOverlay.tsx). The level is edited as ASCII rows; every edit rebuilds the real level in the world. Play
+// hud/topDownOverlay.tsx). The level is edited as ASCII rows; only changed cells update in the world. Play
 // tries it from above with the top-down controls, and Save stores its level code on the server (My levels, and the
 // shared registry of player levels once it is solvable, see server.ts).
 
-import { ColliderLayer, engine, Entity, InputAction, inputSystem, PointerEventType, raycastSystem, RaycastQueryType } from '@dcl/sdk/ecs'
-import { Vector3 } from '@dcl/sdk/math'
+import { engine, InputAction, inputSystem, PointerEventType } from '@dcl/sdk/ecs'
 import { mobile } from '../hud/platform'
+import { t } from '../i18n'
 import { copyToClipboard } from '~system/RestrictedActions'
-import { activeLevel, buildCustom, hideCursor, loadLevel, pickedCell, returnToLobby, setCellClickHandler, setCellHoverHandler, setPlaceHint, teleportToStart, updateCursor } from './world'
-import { enterTopDown, exitTopDown, topDownView } from './topDown'
+import { activeLevel, buildCustom, loadLevel, returnToLobby, teleportToStart } from './world'
+import { enterTopDown, exitTopDown, fitEditorView, topDownView } from './topDown'
 import { Level, parseLevel } from './grid'
 import { Edge, fillRect, flipHorizontal, flipVertical, growEdgeRows, rotateRight } from './editorOps'
 import { decodeLevelCode, encodeLevelCode } from './levelCode'
-import { solve } from './solver'
+import { solveSteps, Solution } from './solver'
+import { createState } from './logic'
 import { EDITOR_ENABLED, editor, EditorTool, session } from './session'
 
 // Undo / redo: a snapshot of the rows is taken before every change.
@@ -57,40 +58,38 @@ function say(kind: 'info' | 'ok' | 'bad', text: string) {
   editor.status = text
 }
 
-export const setEditorStatus = say
-
 /** Parse the working rows. Returns the level, or the reason it is not playable yet. */
 function tryParse(): { level: Level } | { error: string } {
   try {
-    return { level: parseLevel('Custom', editor.rows) }
+    return { level: parseLevel(editor.levelName.trim()||'Custom', editor.rows) }
   } catch (e) {
     return { error: (e as Error).message }
   }
 }
 
 /** Apply the working rows to the world if they form a valid level; otherwise say what is missing. */
+let lastSize=''
 function refresh() {
+  checkJob=null
+  if(editor.checking)say('info','Level changed. Check again when ready.')
+  editor.checking=false
+  const size=`${editor.rows[0]?.length??0}x${editor.rows.length}`
+  if(size!==lastSize){lastSize=size;fitEditorView()}
+  if(editor.hover&&!editor.rows[editor.hover.y]?.[editor.hover.x])editor.hover=null
+  if(editor.anchor&&!editor.rows[editor.anchor.y]?.[editor.anchor.x])editor.anchor=null
   const res = tryParse()
   if ('error' in res) {
     // No rules while building: draw whatever is there (a plate with no block yet, no start, a stray exit...). The level
     // is only checked when you press Check or Play.
     try {
-      buildCustom(parseLevel('Custom', editor.rows, true))
+      buildCustom(parseLevel(editor.levelName.trim()||'Custom', editor.rows, true))
     } catch {
       // nothing drawable: keep the last picture
     }
-    refreshCursor()
     return
   }
   buildCustom(res.level)
   if (editor.statusKind === 'bad') say('info', '')
-  refreshCursor()
-}
-
-/** Re-draw the highlight and preview for the cell under the cursor and the selected item. */
-export function refreshCursor() {
-  if (editor.open && editor.hover) updateCursor(editor.hover.x, editor.hover.y, editor.tool)
-  else hideCursor()
 }
 
 /** Put every block back where the level starts them (after test pushes) without touching the avatar. */
@@ -126,7 +125,7 @@ export function eraseHovered(at?: { x: number; y: number } | null) {
 
 // Keys: E next item, 1 previous item, 2 turn an arrow / fan, 3 undo, 4 redo. (Mistakes are taken back with Undo.)
 function editorInputSystem() {
-  if (!editor.open) return
+  if (!editor.open || editor.panelOpen || mobile()) return
   const pressed = (a: InputAction) => inputSystem.isTriggered(a, PointerEventType.PET_DOWN)
   if (pressed(InputAction.IA_PRIMARY)) stepTool(1)
   if (pressed(InputAction.IA_ACTION_3)) stepTool(-1)
@@ -135,41 +134,9 @@ function editorInputSystem() {
   if (pressed(InputAction.IA_ACTION_6)) redo()
 }
 
-// On a phone the aim is the screen-centre crosshair, and the client does not send hover events for it. So while the editor
-// is open we cast a ray from the camera straight ahead against the tile pick colliders and take the cell it hits.
-let aimRay = false
-function aimSystem() {
-  const want = editor.open && mobile()
-  if (want && !aimRay) {
-    aimRay = true
-    raycastSystem.registerLocalDirectionRaycast(
-      {
-        entity: engine.CameraEntity,
-        opts: { direction: Vector3.Forward(), maxDistance: 160, continuous: true, queryType: RaycastQueryType.RQT_HIT_FIRST, collisionMask: ColliderLayer.CL_POINTER }
-      },
-      (result) => {
-        const id = result.hits[0]?.entityId
-        const cell = id !== undefined ? pickedCell(id as Entity) : null
-        const cur = editor.hover
-        if (cell?.x === cur?.x && cell?.y === cur?.y) return
-        editor.hover = cell
-        refreshCursor()
-      }
-    )
-  } else if (!want && aimRay) {
-    aimRay = false
-    raycastSystem.removeRaycasterEntity(engine.CameraEntity)
-  }
-}
-
 export function setupEditor() {
-  engine.addSystem(aimSystem, 4, 'sm-editor-aim')
-  setCellClickHandler(paint)
-  setCellHoverHandler((x, y) => {
-    editor.hover = x < 0 ? null : { x, y }
-    refreshCursor()
-  })
   engine.addSystem(editorInputSystem, 4, 'sm-editor-input')
+  engine.addSystem(checkSystem,4,'sm-editor-check')
 }
 
 export const togglePanel = () => (editor.panelOpen = !editor.panelOpen)
@@ -205,11 +172,11 @@ export function openEditor() {
   editor.anchor = null
   editor.panelOpen = false
   editor.hover = null
+  fitEditorView()
   session.menuOpen = false
   session.codeOpen = false
-  say('info', 'Pick a tile, then click the grid.')
+  say('info','')
   refresh()
-  setPlaceHint(editor.tool)
   // edit from above (the avatar stays where it is, hidden and frozen)
   if (!topDownView.on) enterTopDown()
 }
@@ -217,8 +184,10 @@ export function openEditor() {
 /** Leave the editor and go back to where it was opened from (the lobby, or the shipped level). */
 export function exitEditor() {
   editor.open = false
+  editor.panelOpen=false
+  checkJob=null
+  editor.checking=false
   editor.hover = null
-  hideCursor()
   exitTopDown(false) // the avatar is moved right below
   if (editor.fromLobby) returnToLobby()
   else loadLevel(editor.sourceIndex)
@@ -232,8 +201,10 @@ export function playTest() {
     return
   }
   editor.open = false
+  editor.panelOpen=false
+  checkJob=null
+  editor.checking=false
   editor.hover = null
-  hideCursor()
   buildCustom(res.level)
   // played from above with the top-down controls; the camera re-frames for play now that the editor is closed
   if (!topDownView.on) teleportToStart()
@@ -244,25 +215,21 @@ const FANS: EditorTool[] = ['u', 'r', 'd', 'l']
 
 export function setTool(tool: EditorTool) {
   editor.tool = tool
-  setPlaceHint(tool)
+  editor.category='.#OFEN'.includes(tool)?'terrain':'pieces'
 }
 
 /** Palette click. Arrow and Fan are families: clicking one that is already selected turns it a quarter. */
 export function pickTool(id: string) {
   const family = id === 'arrow' ? ARROWS : id === 'fan' ? FANS : null
   if (!family) {
-    editor.tool = id as EditorTool
-    setPlaceHint(editor.tool)
-    refreshCursor()
+    setTool(id as EditorTool)
     return
   }
   const i = family.indexOf(editor.tool)
   const next = i >= 0 ? family[(i + 1) % 4] : id === 'arrow' ? editor.lastArrow : editor.lastFan
   if (id === 'arrow') editor.lastArrow = next
   else editor.lastFan = next
-  editor.tool = next
-  setPlaceHint(next)
-  refreshCursor()
+  setTool(next)
 }
 
 const MODES: ('paint' | 'rect')[] = ['paint', 'rect']
@@ -270,13 +237,13 @@ const MODES: ('paint' | 'rect')[] = ['paint', 'rect']
 export function setMode(mode: 'paint' | 'rect') {
   editor.mode = mode
   editor.anchor = null
-  say('info', mode === 'paint' ? 'Paint: one tile per click.' : 'Rectangle: click two opposite corners.')
+  say('info',mode==='paint'?'':t('editor.areaFirst'))
 }
 
 export function cycleMode() {
   editor.mode = MODES[(MODES.indexOf(editor.mode) + 1) % MODES.length]
   editor.anchor = null
-  say('info', editor.mode === 'paint' ? 'Paint: one tile per click.' : 'Rectangle: click two opposite corners.')
+  say('info',editor.mode==='paint'?'':t('editor.areaFirst'))
 }
 
 /** Apply a whole-grid operation (flip, rotate) as one undoable step. */
@@ -290,16 +257,18 @@ export const flipV = () => transform(flipVertical)
 export const rotate = () => transform(rotateRight)
 
 export function paint(x: number, y: number) {
+  if(!editor.open||editor.panelOpen||!editor.rows[y]||x<0||x>=editor.rows[y].length)return
   // the player start is unique, so it is always painted one tile at a time
   if (editor.mode === 'rect' && editor.tool !== '@') {
     if (!editor.anchor) {
       editor.anchor = { x, y }
-      say('info', 'Click the opposite corner.')
+      say('info',t('editor.areaSecond'))
       return
     }
     snapshot()
     editor.rows = fillRect(editor.rows, editor.anchor.x, editor.anchor.y, x, y, editor.tool)
     editor.anchor = null
+    say('info',t('editor.areaFirst'))
     refresh()
     return
   }
@@ -312,6 +281,7 @@ export function paint(x: number, y: number) {
   }
   rows[y][x] = editor.tool
   editor.rows = rows.map((r) => r.join(''))
+  say('info','')
   refresh()
 }
 
@@ -323,6 +293,8 @@ export function newBlank(w = 7, h = 7) {
   editor.rows = Array.from({ length: h }, (_, y) =>
     Array.from({ length: w }, (_, x) => (x === 0 || y === 0 || x === w - 1 || y === h - 1 ? '#' : '.')).join('')
   )
+  editor.anchor=null
+  fitEditorView()
   say('info', 'Blank level. Needs a start (@), a plate (P) and a block (B).')
   refresh()
 }
@@ -343,6 +315,9 @@ export function growEdge(edge: Edge, delta: 1 | -1) {
   }
   snapshot()
   editor.rows = growEdgeRows(editor.rows, edge, delta)
+  editor.anchor=null
+  editor.hover=null
+  fitEditorView()
   say('info', `${editor.rows[0].length} x ${editor.rows.length}`)
   refresh()
 }
@@ -366,6 +341,8 @@ export function importIntoEditor(code: string, name: string) {
   if (!editor.open) return
   snapshot()
   editor.rows = rows
+  editor.anchor=null
+  fitEditorView()
   editor.levelName = name
   session.menuOpen = false
   session.codeOpen = false
@@ -378,6 +355,8 @@ export function importCode(text: string) {
     const rows = decodeLevelCode(text)
     snapshot()
     editor.rows = rows
+    editor.anchor=null
+    fitEditorView()
     say('ok', 'Level code loaded.')
     refresh()
   } catch (e) {
@@ -385,22 +364,39 @@ export function importCode(text: string) {
   }
 }
 
-/** Runs the real solver on the working level. Also reports whether it can only be solved by pushing from the ledge. */
+type CheckJob = { solver:Generator<void,Solution,void>; level:Level; pushes?:number }
+let checkJob:CheckJob|null=null
+/** Run the real solver in small slices so Check never freezes the touch UI. */
 export function check() {
+  if(editor.checking)return
   const res = tryParse()
   if ('error' in res) {
     say('bad', res.error)
     return
   }
-  const sol = solve(res.level, 150_000)
-  if (!sol.solvable) {
-    say('bad', sol.truncated ? 'Too big to check here. Send the code to review it.' : 'NOT SOLVABLE. No sequence of pushes covers every plate.')
-    return
+  editor.checking=true
+  say('info',t('editor.checking'))
+  checkJob={solver:solveSteps(createState(res.level),res.level.start,150_000),level:res.level}
+}
+function checkSystem(){
+  if(!editor.open||!checkJob)return
+  const deadline=Date.now()+4
+  while(checkJob&&Date.now()<=deadline){
+    const res:IteratorResult<void,Solution>=checkJob.solver.next()
+    if(!res.done)continue
+    const sol:Solution=res.value
+    if(checkJob.pushes!==undefined){
+      const ledge=!sol.solvable&&!sol.truncated?' (needs pushing from the ledge)':''
+      say('ok',`Solvable in ${checkJob.pushes} pushes${ledge}.`)
+      checkJob=null;editor.checking=false;return
+    }
+    if(!sol.solvable){
+      say('bad',sol.truncated?'Too big to check here. Send the code to review it.':'NOT SOLVABLE. No sequence of pushes covers every plate.')
+      checkJob=null;editor.checking=false;return
+    }
+    const without=parseLevel('c',checkJob.level.rows.map(r=>r.replace(/#/g,'W')))
+    checkJob={solver:solveSteps(createState(without),without.start,150_000),level:checkJob.level,pushes:sol.pushes}
   }
-  // Same level with the steps turned into full walls: if it is unsolvable there, the ledge is required.
-  const noLedge = solve(parseLevel('c', editor.rows.map((r) => r.replace(/#/g, 'W'))), 150_000)
-  const ledge = noLedge.solvable ? '' : ' (needs pushing from the ledge)'
-  say('ok', `Solvable in ${sol.pushes} pushes${ledge}.`)
 }
 
 export const editorCode = () => encodeLevelCode(editor.rows)

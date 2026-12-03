@@ -78,7 +78,7 @@ export function setupHud() {
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
+    const panelOpen = options.open || editor.panelOpen || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
     // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
     session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 
@@ -132,13 +132,21 @@ export function setupHud() {
   setupTopDownOverlay()
   // Phones play in a fixed morning sky (09:00). Applied once, as soon as the platform lookup answers.
   let skySet = false
+  let thirdPersonArea: ReturnType<typeof engine.addEntity> | null=null
   engine.addSystem(() => {
-    if (skySet || !mobile()) return
-    skySet = true
-    SkyboxTime.createOrReplace(engine.RootEntity, { fixedTime: 32400 })
-    // ...and the camera stays third person: a box over the whole 8x8-parcel scene (128 m) forces it.
-    const cam = engine.addEntity()
-    Transform.create(cam, { position: Vector3.create(64, 60, 64) })
-    CameraModeArea.create(cam, { area: Vector3.create(128, 120, 128), mode: CameraType.CT_THIRD_PERSON })
+    if(!mobile())return
+    if(!skySet){
+      skySet=true
+      SkyboxTime.createOrReplace(engine.RootEntity,{fixedTime:32400})
+    }
+    // Only force third person during avatar gameplay. A virtual top-down camera
+    // must not be overridden by a CameraModeArea while editing or playtesting.
+    if(!topDownView.on&&!editor.open&&thirdPersonArea===null){
+      thirdPersonArea=engine.addEntity()
+      Transform.create(thirdPersonArea,{position:Vector3.create(64,60,64)})
+      CameraModeArea.create(thirdPersonArea,{area:Vector3.create(128,120,128),mode:CameraType.CT_THIRD_PERSON})
+    }else if((topDownView.on||editor.open)&&thirdPersonArea!==null){
+      engine.removeEntity(thirdPersonArea);thirdPersonArea=null
+    }
   })
 }

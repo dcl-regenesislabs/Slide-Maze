@@ -28,3 +28,6 @@ assets/images/revamp/icons/icon_view_3d.png
 # localization generator and its intermediate catalogue (not loaded at runtime)
 *.py
 assets/images/revamp/i18n/sizes.json
+# Editor design references, not runtime textures.
+design/editor-ui-mockup.html
+design/editor-*.png

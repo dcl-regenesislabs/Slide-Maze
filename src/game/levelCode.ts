@@ -33,13 +33,15 @@ function encodeRow(row: string): string {
   return out
 }
 
-function decodeRow(enc: string): string {
+function decodeRow(enc: string, width:number): string {
   let out = ''
   const re = /([^0-9])(\d*)/g
   let m: RegExpExecArray | null
   let used = 0
   while ((m = re.exec(enc))) {
-    out += m[1].repeat(m[2] === '' ? 1 : parseInt(m[2], 10))
+    const count=m[2]===''?1:parseInt(m[2],10)
+    if(!Number.isSafeInteger(count)||count<1||count>width-out.length)throw new Error('row exceeds level width')
+    out += m[1].repeat(count)
     used += m[0].length
   }
   if (used !== enc.length) throw new Error('malformed row')
@@ -59,8 +61,12 @@ export function decodeLevelCode(code: string): string[] {
   if (prefix !== PREFIX) throw new Error(`unknown level code version '${prefix}'`)
   const m = /^(\d+)x(\d+)$/.exec(size)
   if (!m) throw new Error(`bad size '${size}'`)
-  const rows = body.split('/').map(decodeRow)
-  if (rows.length !== parseInt(m[2], 10) || rows.some((r) => r.length !== parseInt(m[1], 10))) {
+  const width=Number(m[1]),height=Number(m[2])
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<3||height<3||width>31||height>31)throw new Error('level must be between 3 and 31 tiles per side')
+  const encoded=body.split('/')
+  if(encoded.length!==height)throw new Error(`grid does not match size ${size}`)
+  const rows = encoded.map(r=>decodeRow(r,width))
+  if (rows.some((r) => r.length !== width)) {
     throw new Error(`grid does not match size ${size}`)
   }
   if (checksum(rows.join('/')) !== sum.toUpperCase()) throw new Error('checksum mismatch (typo or cut-off paste?)')

@@ -10,12 +10,11 @@ const MOBILE_AGENT_RE = /mobile|android|iphone|ipad|ios/
 
 let detected = false
 let forced: boolean | null = null // lets a desktop Explorer show the phone layout while testing
-let started = false
+let resolution: Promise<void> | undefined
 
 export function resolvePlatform() {
-  if (started) return
-  started = true
-  void getExplorerInformation({})
+  if (resolution) return resolution
+  resolution = getExplorerInformation({})
     .then((info) => {
       const platform = (info.platform ?? '').toLowerCase()
       const agent = (info.agent ?? '').toLowerCase()
@@ -23,6 +22,7 @@ export function resolvePlatform() {
       console.log('[HUD] platform', platform || '?', 'agent', agent || '?', 'mobile', detected)
     })
     .catch(() => {})
+  return resolution
 }
 
 export const mobile = (): boolean => (forced === null ? detected : forced)

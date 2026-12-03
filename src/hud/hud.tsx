@@ -800,6 +800,14 @@ export const completeShowing = () =>
   !session.menuOpen
 
 export const Hud = () => {
+  // Build mode owns the full scene HUD. Gameplay stats, prompts, Options and
+  // guide notices do not belong over its board (especially on a phone).
+  if(editor.open)return (
+    <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}>
+      <UiTextureWarmer/>
+      {myLevels.panelOpen?<MyLevelsPanel/>:<EditorUI/>}
+    </UiEntity>
+  )
   // the Level Complete panel stands alone, like the other full panels: no top bar, banners or Options under it (the HUD
   // system in index.ts closes Options and the settings panels when it shows; nothing here writes state)
   const completeOpen = completeShowing()
@@ -821,7 +829,6 @@ export const Hud = () => {
       {languagePanel.open && <LanguagePanel />}
       {session.menuOpen && <LevelMenu />}
       {Date.now() < session.hintUntil && !session.stuck && !session.inLobby && !session.menuOpen && !completeOpen && !talking && <HintBanner />}
-      {editor.open && <EditorUI />}
       {myLevels.panelOpen && <MyLevelsPanel />}
       {completeOpen && <CompletePanel />}
       {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !languagePanel.open && (!talking || coachWantsPush()) && <PushPrompt />}

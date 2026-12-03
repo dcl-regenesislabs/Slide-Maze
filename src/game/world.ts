@@ -1,7 +1,7 @@
 // The 3D side of the game (greybox look): spawns a level from data, detects the avatar pushing a block,
 // animates the slide, and tells the session when the level is solved. All the rules live in logic.ts.
 
-import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, PointerEvents, PointerEventType, pointerEventsSystem, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem } from '@dcl/sdk/ecs'
+import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MeshCollider, MeshRenderer, PointerEventType, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { copyToClipboard, movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { cameraShake } from './cameraShake'
@@ -19,6 +19,8 @@ import { levelPar, levelScore } from './score'
 import { SFX, playSfx, preloadSfx, startMusic, startWind, stopWind } from './sfx'
 import { editor, progress, session } from './session'
 import { mobile } from '../hud/platform'
+import { editorBoardScale } from '../hud/editorLayout'
+import { changedEditorCells } from './editorOps'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { t } from '../i18n'
 
@@ -104,7 +106,8 @@ interface Runtime {
   level: Level
   state: GameState
   entities: Entity[]
-  picks: Entity[] // editor-only: invisible pointer colliders, one per cell, so tiles can be painted from the 3D view
+  ceiling: Entity[]
+  editorCanvas?: { rows:string[]; cells:Entity[][][] }
   blocks: Entity[]
   plates: Plate[]
   fans: { x: number; z: number; fx: number; fz: number; len: number }[] // wind lanes, for the wind streaks
@@ -251,7 +254,7 @@ const MOUTH_HEIGHT = 0.9 // and how high above the floor
 
 function fanSystem(dt: number) {
   streakT += dt
-  if (!rt || streakT <= STREAK_EVERY) return
+  if (!rt || editor.open || streakT <= STREAK_EVERY) return
   streakT = 0
   for (const f of rt.fans) {
     if (f.len < 1) continue
@@ -440,29 +443,20 @@ function clearLevel() {
   clearHint()
   endPushEmote(true)
   if (!rt) return
-  pickCells.clear()
   blockGlow.clear()
-  for (const e of rt.picks) {
-    pointerEventsSystem.removeOnPointerDown(e)
-    pointerEventsSystem.removeOnPointerHoverEnter(e)
-    pointerEventsSystem.removeOnPointerHoverLeave(e)
-    engine.removeEntity(e)
-  }
   if (rt.door?.zone) triggerAreaEventsSystem.removeOnTriggerEnter(rt.door.zone)
+  if(rt.editorCanvas)for(const row of rt.editorCanvas.cells)for(const cell of row)for(const entity of cell)engine.removeEntity(entity)
   for (const e of rt.entities) engine.removeEntity(e)
   stopWind()
   rt = null
 }
 
-function buildLevel(level: Level, index: number) {
-  clearLevel()
-  clearFx()
-  active = { level, index }
-  const r: Runtime = {
+function makeRuntime(level:Level):Runtime {
+  return {
     level,
     state: createState(level),
     entities: [],
-    picks: [],
+    ceiling: [],
     blocks: [],
     plates: [],
     fans: [],
@@ -476,6 +470,76 @@ function buildLevel(level: Level, index: number) {
     cooldown: 0,
     resetIn: 0
   }
+}
+
+/** Paint-mode visuals deliberately have no gameplay colliders, particles,
+ * underground island, or cave roof. Reuse a tile until its ASCII cell changes. */
+function buildEditorBoard(level:Level,index:number) {
+  const old=rt?.editorCanvas
+  if(!rt||!old||rt.level.width!==level.width||rt.level.height!==level.height){
+    clearLevel();clearFx()
+    rt=makeRuntime(level)
+    rt.editorCanvas={rows:[],cells:Array.from({length:level.height},()=>Array.from({length:level.width},()=>[] as Entity[]))}
+    buildEditorFrame(rt)
+  }
+  const r=rt,canvas=r.editorCanvas!
+  active={level,index}
+  r.level=level;r.state=createState(level)
+  for(const {x,y} of changedEditorCells(canvas.rows,level.rows)){
+    for(const entity of canvas.cells[y][x])engine.removeEntity(entity)
+    canvas.cells[y][x]=editorCell(level,x,y)
+  }
+  canvas.rows=level.rows.slice()
+  levelGen++
+  resetLevelSession(level,index)
+}
+
+function editorCell(level:Level,x:number,y:number):Entity[]{
+  const out:Entity[]=[],p={x,y},ch=level.rows[y][x],t=level.tiles[y][x]
+  const scale=editorBoardScale(level.width,level.height)
+  const scaledPos=(p:Vector3)=>Vector3.create(ORIGIN.x+(p.x-ORIGIN.x)*scale,FLOOR_TOP+(p.y-FLOOR_TOP)*scale,ORIGIN.z+(p.z-ORIGIN.z)*scale)
+  const scaledSize=Vector3.create(scale,scale,scale)
+  const model=(src:string,pos:Vector3,yaw=0,clip?:string)=>{
+    const e=engine.addEntity()
+    Transform.create(e,{position:scaledPos(pos),scale:scaledSize,rotation:Quaternion.fromEulerDegrees(0,yaw,0)})
+    GltfContainer.create(e,{src,visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})
+    if(clip)Animator.create(e,{states:[{clip,playing:true,speed:0,loop:false,shouldReset:true}]})
+    out.push(e)
+  }
+  const slab=(pos:Vector3,choose:(n:number)=>string,count=9)=>{
+    const e=slabEntity(scaledPos(pos),x,y,-1,choose,count,false)
+    Transform.getMutable(e).scale=scaledSize
+    GltfContainer.getMutable(e).invisibleMeshesCollisionMask=0
+    out.push(e)
+  }
+  const icePos=tileCentre(p,level,FLOOR_TOP-FLOOR_THICK/2)
+  if(t==='O')return out
+  if(t==='#'||t==='E'){
+    slab(tileCentre(p,level,ELEV+(FLOOR_THICK+STEP_HEIGHT)/2),stoneModel)
+    return out
+  }
+  if(t==='F'){slab(icePos,()=>FILL_GAP_MODEL);return out}
+  slab(icePos,iceModel)
+  if(ch==='B')model('assets/models/SlideCube01.glb',tileCentre(p,level,FLOOR_TOP+BLOCK_SIZE/2))
+  else if(t==='S')model('assets/models/Wallcube01.glb',tileCentre(p,level,FLOOR_TOP),(x+y)%4*90)
+  else if(t==='P')model('assets/models/pressurePlate01.glb',icePos,0,PLATE_CLIP)
+  else if(t==='N')slab(icePos,snowModel,SNOW_MODELS)
+  else if(ARROW_DIR[t]){
+    const d=DIR_DELTA[ARROW_DIR[t]]
+    model('assets/models/arrowPlate01.glb',icePos,Math.atan2(d.x,-d.y)*180/Math.PI+ARROW_MODEL_YAW,'ArrowPlateIdle')
+  }else if(FAN_DIR[t]){
+    const d=DIR_DELTA[FAN_DIR[t]]
+    model('assets/models/WindCube01.glb',tileCentre(p,level,FLOOR_TOP),Math.atan2(d.x,-d.y)*180/Math.PI,'WindCubeIdle')
+  }
+  return out
+}
+
+function buildLevel(level: Level, index: number) {
+  if(editor.open){buildEditorBoard(level,index);return}
+  clearLevel()
+  clearFx()
+  active = { level, index }
+  const r=makeRuntime(level)
   rt = r
   levelGen++
 
@@ -544,16 +608,17 @@ function buildLevel(level: Level, index: number) {
 
   buildUnderside(r)
   buildEntrance(r)
-  buildPerimeter(r) // after the annexes, which leave their gaps in it
-  // the cave around the game, sized to this level (the clear space inside is the level plus a gap, so corners never touch the slab):
-  // walls, its own ceiling, and glowing crystals on the walls
+  buildPerimeter(r)
   const ring = ringAround({ x: ORIGIN.x, z: ORIGIN.z }, (level.width * TILE) / 2, (level.height * TILE) / 2, WALL_GAP)
-  r.entities.push(...buildWallRing(ring, index + 7), ...buildCeiling(ring), ...buildCrystals(ring, index + 7))
-  if (editor.open) {
-    buildGrid(r)
-    buildPicks(r)
-  }
+  r.ceiling=buildCeiling(ring)
+  r.entities.push(...buildWallRing(ring, index + 7),...r.ceiling,...buildCrystals(ring, index + 7))
+  setLevelCeilingVisible(!topDownView.on)
+  resetLevelSession(level,index)
+  refreshPlates(false)
+  startWind(rt.fans.filter((f) => f.len >= 1), FLOOR_TOP + 1)
+}
 
+function resetLevelSession(level:Level,index:number){
   session.inLobby = false
   session.unlocked = false
   session.stuck = false
@@ -576,8 +641,32 @@ function buildLevel(level: Level, index: number) {
   pushEffort.active = false
   pushEffort.progress = 0
   pushEffort.blockIndex = -1
-  refreshPlates(false)
-  startWind(rt.fans.filter((f) => f.len >= 1), FLOOR_TOP + 1)
+}
+
+/** Hide only the roof, never the puzzle, while a virtual camera looks down. */
+export function setLevelCeilingVisible(visible:boolean) {
+  for(const e of rt?.ceiling??[]) VisibilityComponent.createOrReplace(e,{visible})
+}
+
+/** The visual board frame is below the actual tile surfaces and has no collisions. */
+function buildEditorFrame(r:Runtime) {
+  const s=editorBoardScale(r.level.width,r.level.height),w=r.level.width*TILE*s,d=r.level.height*TILE*s
+  // A local unlit stage hides the lit cave floor and any scenery underneath
+  // the mobile editor. Keep it inside the scene; the full-screen UI matte
+  // covers the remaining camera view beyond the parcel boundaries.
+  if(mobile()){
+    const stage=engine.addEntity()
+    Transform.create(stage,{position:Vector3.create(ORIGIN.x,FLOOR_TOP-3,ORIGIN.z),scale:Vector3.create(128,.1,128)})
+    MeshRenderer.setBox(stage)
+    Material.setBasicMaterial(stage,{diffuseColor:Color4.Black(),castShadows:false})
+    r.entities.push(stage)
+  }
+  const navy=Color4.create(.055,.095,.15,1), rim=Color4.create(.20,.34,.48,1)
+  box(r,Vector3.create(ORIGIN.x,FLOOR_TOP-1.85*s,ORIGIN.z),Vector3.create(w+1.1*s,1.5*s,d+1.1*s),navy,false)
+  for(const side of [-1,1]){
+    box(r,Vector3.create(ORIGIN.x+side*(w/2+.28*s),FLOOR_TOP-.83*s,ORIGIN.z),Vector3.create(.46*s,.3*s,d+1.02*s),rim,false)
+    box(r,Vector3.create(ORIGIN.x,FLOOR_TOP-.83*s,ORIGIN.z+side*(d/2+.28*s)),Vector3.create(w,.3*s,.46*s),rim,false)
+  }
 }
 
 /** The level floats, so hang a tapering mass of rock under it (a stepped inverted pyramid with a few spikes). */
@@ -620,140 +709,6 @@ function buildUnderside(r: Runtime) {
     const rz = (d / 2) * 0.82 * (0.7 + 0.3 * Math.abs(Math.cos(i * 1.7)))
     const len = 2.5 + 3 * Math.abs(Math.sin(i * 3.1))
     box(r, Vector3.create(ORIGIN.x + Math.cos(a) * rx, ELEV - 1.5 - len / 2, ORIGIN.z + Math.sin(a) * rz), Vector3.create(1, len, 1), ISLAND_LIGHT, false, { roughness: 0.9 })
-  }
-}
-
-/** Called when a cell is clicked in the 3D view while editing. Set by editor.ts (world must not import the editor). */
-const pickCells = new Map<Entity, { x: number; y: number }>()
-export const pickedCell = (e: Entity) => pickCells.get(e) ?? null
-
-const TOOL_LABEL: Record<string, string> = { '.': 'Ice', '#': 'Step', O: 'Hole', F: 'Pit', E: 'Exit', P: 'Plate', S: 'Cube', B: 'Block', '@': 'Start', N: 'Snow', '^': 'Arrow', '>': 'Arrow', v: 'Arrow', '<': 'Arrow', u: 'Fan', r: 'Fan', d: 'Fan', l: 'Fan' }
-let placeHint = 'Place'
-/** The tooltip on every cell names the selected item; on desktop it also lists the keys. */
-export function setPlaceHint(tool: string) {
-  const name = TOOL_LABEL[tool] ?? tool
-  placeHint = mobile() ? `Place ${name}` : `Place ${name}   (E: next item)`
-  if (!rt) return
-  for (const e of rt.picks) {
-    const ev = PointerEvents.getMutableOrNull(e)
-    const down = ev?.pointerEvents.find((p) => p.eventType === PointerEventType.PET_DOWN && p.eventInfo?.button === InputAction.IA_POINTER)
-    if (down?.eventInfo) down.eventInfo.hoverText = placeHint
-  }
-}
-
-let cellClick: ((x: number, y: number) => void) | null = null
-export const setCellClickHandler = (fn: (x: number, y: number) => void) => (cellClick = fn)
-
-/** Called with the cell under the cursor while editing, or (-1, -1) when it leaves every cell. */
-let cellHover: ((x: number, y: number) => void) | null = null
-export const setCellHoverHandler = (fn: (x: number, y: number) => void) => (cellHover = fn)
-
-// ---- Editor cursor: a highlight on the tile you are aiming at and a see-through preview of the selected item ----
-let cursorEnts: Entity[] = []
-
-export function hideCursor() {
-  for (const e of cursorEnts) engine.removeEntity(e)
-  cursorEnts = []
-}
-
-// what the preview looks like per tile character: [height above the ice, colour]
-const GHOST: Record<string, [number, Color4]> = {
-  '.': [0.12, ICE_A],
-  '#': [STEP_HEIGHT, STEP],
-  O: [0.08, PIT],
-  F: [0.14, PIT_LIP],
-  E: [STEP_HEIGHT, DOOR_RUNE],
-  P: [0.1, PLATE_OFF],
-  S: [BLOCK_SIZE, STATIC],
-  B: [BLOCK_SIZE, MOVABLE],
-  '@': [0.1, PLATE_ON],
-  N: [0.22, SNOW],
-  '^': [0.1, ARROW],
-  '>': [0.1, ARROW],
-  v: [0.1, ARROW],
-  '<': [0.1, ARROW],
-  u: [1.6, FAN_BODY],
-  r: [1.6, FAN_BODY],
-  d: [1.6, FAN_BODY],
-  l: [1.6, FAN_BODY]
-}
-
-/** Move the cursor to cell (x, y) showing `tool`. Pass x < 0 to hide it. */
-export function updateCursor(x: number, y: number, tool: string) {
-  hideCursor()
-  if (!rt || !editor.open || x < 0 || y < 0 || x >= rt.level.width || y >= rt.level.height) return
-  const [h, color] = GHOST[tool] ?? [0.1, ICE_A]
-  const c = tileCentre({ x, y }, rt.level, 0)
-  const make = (pos: Vector3, size: Vector3, col: Color4, alpha: number, glow: number) => {
-    const e = engine.addEntity()
-    Transform.create(e, { position: pos, scale: size })
-    MeshRenderer.setBox(e)
-    Material.setPbrMaterial(e, {
-      albedoColor: Color4.create(col.r, col.g, col.b, alpha),
-      emissiveColor: Color3.create(col.r, col.g, col.b),
-      emissiveIntensity: glow,
-      roughness: 0.5,
-      transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND
-    })
-    cursorEnts.push(e)
-  }
-  // a bright frame-like slab on the tile top, then the preview of the item standing on it
-  const top = tool === '#' ? ELEV + FLOOR_THICK : FLOOR_TOP
-  // the tile you are aiming at: a low yellow frame around it (no column, no fill, so the tile stays readable)
-  const edge = 0.1
-  const eh = 0.3
-  const ey = FLOOR_TOP + eh / 2
-  make(Vector3.create(c.x, ey, c.z - TILE / 2 + edge / 2), Vector3.create(TILE, eh, edge), AIM, 1, 3)
-  make(Vector3.create(c.x, ey, c.z + TILE / 2 - edge / 2), Vector3.create(TILE, eh, edge), AIM, 1, 3)
-  make(Vector3.create(c.x - TILE / 2 + edge / 2, ey, c.z), Vector3.create(edge, eh, TILE - 2 * edge), AIM, 1, 3)
-  make(Vector3.create(c.x + TILE / 2 - edge / 2, ey, c.z), Vector3.create(edge, eh, TILE - 2 * edge), AIM, 1, 3)
-  make(Vector3.create(c.x, top + h / 2, c.z), Vector3.create(TILE * 0.96, h, TILE * 0.96), color, 0.5, 0.6)
-}
-
-const AIM = Color4.create(1, 0.85, 0.2, 1) // the aimed-at tile in the editor
-const GRID_LINE = Color4.create(0.3, 0.75, 1, 1)
-
-/** Thin lines along every tile edge, so the grid you are building on is visible in the world (editor only). */
-function buildGrid(r: Runtime) {
-  const l = r.level
-  const y = FLOOR_TOP + STEP_HEIGHT + 0.03
-  const x0 = ORIGIN.x - (l.width * TILE) / 2
-  const z0 = ORIGIN.z - (l.height * TILE) / 2
-  for (let i = 0; i <= l.width; i++) {
-    box(r, Vector3.create(x0 + i * TILE, y, ORIGIN.z), Vector3.create(0.07, 0.03, l.height * TILE), GRID_LINE, false, { glow: 0.9, roughness: 0.5 })
-  }
-  for (let j = 0; j <= l.height; j++) {
-    box(r, Vector3.create(ORIGIN.x, y, z0 + j * TILE), Vector3.create(l.width * TILE, 0.03, 0.07), GRID_LINE, false, { glow: 0.9, roughness: 0.5 })
-  }
-}
-
-/** One invisible, pointer-only collider per cell, as tall as what is drawn there, so a click lands on the right tile. */
-function buildPicks(r: Runtime) {
-  const level = r.level
-  const blockCells = new Set(level.blocks.map((b) => `${b.x},${b.y}`))
-  for (let y = 0; y < level.height; y++) {
-    for (let x = 0; x < level.width; x++) {
-      const t = level.tiles[y][x]
-      let top = FLOOR_TOP + 0.1
-      if (t === '#') top = FLOOR_TOP + STEP_HEIGHT
-      else if (t === 'E') top = FLOOR_TOP + STEP_HEIGHT
-      else if (t === 'S' || blockCells.has(`${x},${y}`)) top = FLOOR_TOP + BLOCK_SIZE
-      else if (FAN_DIR[t]) top = FLOOR_TOP + 1.6
-      const h = top - ELEV
-      const e = engine.addEntity()
-      Transform.create(e, { position: Vector3.create(tileX(x, level), ELEV + h / 2, tileZ(y, level)), scale: Vector3.create(TILE, h, TILE) })
-      MeshCollider.setBox(e, ColliderLayer.CL_POINTER)
-      pointerEventsSystem.onPointerDown({ entity: e, opts: { button: InputAction.IA_POINTER, hoverText: placeHint, maxDistance: 120 } }, () => cellClick?.(x, y))
-      // the erase action (F on desktop, the eraser button on a phone) is advertised on every cell, so the client sends it and we know which cell was aimed at
-      PointerEvents.getMutable(e).pointerEvents.push({
-        eventType: PointerEventType.PET_DOWN,
-        eventInfo: { button: InputAction.IA_SECONDARY, maxDistance: 120, showFeedback: false } // no second line in the hover hint
-      })
-      pickCells.set(e, { x, y })
-      pointerEventsSystem.onPointerHoverEnter({ entity: e, opts: { maxDistance: 120 } }, () => cellHover?.(x, y))
-      pointerEventsSystem.onPointerHoverLeave({ entity: e, opts: { maxDistance: 120 } }, () => cellHover?.(-1, -1))
-      r.picks.push(e)
-    }
   }
 }
 
@@ -1738,7 +1693,10 @@ export function completeFromTopDown() {
 }
 
 /** Level geometry for placing the top-down camera and projecting tiles to the screen. */
-export const levelGeometry = () => ({ origin: ORIGIN, tile: TILE, floorTop: FLOOR_TOP, blockSize: BLOCK_SIZE })
+export const levelGeometry = () => {
+  const scale=editor.open&&rt?.editorCanvas?editorBoardScale(rt.level.width,rt.level.height):1
+  return { origin: ORIGIN, tile: TILE*scale, floorTop: FLOOR_TOP, blockSize: BLOCK_SIZE*scale }
+}
 
 /** The tile the avatar stands on, if it is one the player can stand on inside the level. */
 export function avatarTile(): Pt | null {

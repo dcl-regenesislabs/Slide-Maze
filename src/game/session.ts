@@ -87,6 +87,7 @@ export interface EditorState {
   open: boolean
   rows: string[] // the level being edited, as ASCII (see grid.ts for the legend)
   tool: EditorTool
+  category: 'terrain' | 'pieces'
   mode: 'paint' | 'rect' // paint one tile, or fill a rectangle between two clicks
   anchor: { x: number; y: number } | null // first corner of a rectangle in progress
   panelOpen: boolean // the big "Level tools" panel (the hotbar and toolbar are always shown while editing)
@@ -97,6 +98,7 @@ export interface EditorState {
   fromLobby: boolean // the editor was opened from the lobby, so Exit goes back there
   status: string
   statusKind: 'info' | 'ok' | 'bad'
+  checking: boolean
   importText: string
   levelName: string // name used when saving to My levels
 }
@@ -105,6 +107,7 @@ export const editor: EditorState = {
   open: false,
   rows: [],
   tool: '#',
+  category: 'terrain',
   mode: 'paint',
   anchor: null,
   panelOpen: false,
@@ -115,6 +118,7 @@ export const editor: EditorState = {
   fromLobby: false,
   status: '',
   statusKind: 'info',
+  checking: false,
   importText: '',
   levelName: ''
 }
