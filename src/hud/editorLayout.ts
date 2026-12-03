@@ -97,12 +97,13 @@ export function editorCameraFrame(
 }
 
 /** A compact menu anchored to its trigger, not a centred blocking dialog. */
-export function editorToolsMenu(layout:ReturnType<typeof editorLayout>,phone:boolean) {
-  const rows=phone?10:8, pad=10
+/** The Level tools dropdown, `rows` entries tall: the rows grow (up to a cap) to fill the room under it. */
+export function editorToolsMenu(layout:ReturnType<typeof editorLayout>,phone:boolean,rows:number) {
+  const pad=10
   const w=phone?Math.min(270,layout.width*.32):layout.dock.w
   const x=phone?layout.actions.x+layout.actions.w-w:layout.dock.x
   const y=phone?layout.actions.y+layout.actions.h+6:layout.dock.y+layout.dock.h+6
-  const rowH=Math.min(phone?44:40,Math.floor((layout.tray.y-y-pad*2-8)/rows))
+  const rowH=Math.min(phone?60:56,Math.floor((layout.tray.y-y-pad*2-8)/Math.max(1,rows)))
   return {x,y,w,h:rows*rowH+2*pad,pad,rowH}
 }
 

@@ -24,7 +24,7 @@ for(const [phone,canvas] of samples){
   assert.ok(testHud.stats.x>=0&&testHud.stats.x+testHud.stats.w+10<=layout.width-testHud.actionRight-testHud.backW,'test stats never overlap Back to editor even during the moves pop')
   if(phone)assert.ok(testHud.stats.x>=layout.width*.30,'test stats leave room for the system HUD')
   assert.ok(testHud.backH>=48&&testHud.statH>=40,'playtest controls stay readable')
-  const dropdown=editorToolsMenu(layout,phone)
+  const dropdown=editorToolsMenu(layout,phone,phone?6:4) // Save, Publish (phone only), New, Resize, My levels, Exit
   assert.ok(dropdown.x>=0&&dropdown.x+dropdown.w<=layout.width,'dropdown stays within the safe canvas')
   assert.ok(dropdown.y>=0&&dropdown.y+dropdown.h<=tray.y,'dropdown leaves the palette and native bottom corners free')
   assert.ok(dropdown.rowH>=36,'menu actions have comfortable tap targets')

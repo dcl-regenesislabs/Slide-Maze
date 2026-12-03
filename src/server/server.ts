@@ -137,14 +137,16 @@ function sendBoard(address: string, maybeBoard: BoardEntry[] | null) {
 // Storage writes can fail silently (they resolve to false), so always report that to the player.
 const storeLevels = (address: string, list: SavedLevel[]) => Storage.player.set(address, KEY, JSON.stringify(list))
 
+const sameName = (name: string) => name.trim().toLowerCase()
+
 const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36)
 
 function sendList(address: string, list: SavedLevel[]) {
   room.send('levelList', { json: JSON.stringify(list.map((l) => ({ id: l.id, name: l.name }))) }, { to: [address] })
 }
 
-function reply(address: string, ok: boolean, message: string) {
-  room.send('saveResult', { ok, message }, { to: [address] })
+function reply(address: string, ok: boolean, message: string, id = '', reason = '') {
+  room.send('saveResult', { ok, message, id, reason }, { to: [address] })
 }
 
 export function initServer() {
@@ -235,18 +237,27 @@ export function initServer() {
       return
     }
     const list = await loadLevels(address)
-    const existing = list.findIndex((l) => l.name === name)
-    if (existing >= 0) list[existing] = { ...list[existing], code: data.code, savedAt: Date.now() }
+    // A name belongs to one draft: saving the draft that has it updates it, any other save under it is refused (it used
+    // to overwrite that draft silently). Names compare without case or surrounding spaces.
+    const key = sameName(name)
+    const mine = data.id ? list.findIndex((l) => l.id === data.id) : -1
+    const clash = list.findIndex((l, i) => i !== mine && sameName(l.name) === key)
+    if (clash >= 0) {
+      reply(address, false, `You already have a level called "${list[clash].name}". Pick another name.`, '', 'nameTaken')
+      return
+    }
+    let saved: SavedLevel
+    if (mine >= 0) saved = list[mine] = { ...list[mine], name, code: data.code, savedAt: Date.now() }
     else if (list.length >= MAX_SAVED_LEVELS) {
       reply(address, false, `You can keep ${MAX_SAVED_LEVELS} levels. Delete one first.`)
       return
-    } else list.push({ id: newId(), name, code: data.code, savedAt: Date.now() })
+    } else list.push((saved = { id: newId(), name, code: data.code, savedAt: Date.now() }))
     if (!(await storeLevels(address, list))) {
       reply(address, false, 'Could not save right now. Try again in a moment.')
       return
     }
-    const what = existing >= 0 ? `Updated "${name}"` : `Saved "${name}"`
-    reply(address, true, `${what} as a private draft.`)
+    const what = mine >= 0 ? `Updated "${name}"` : `Saved "${name}"`
+    reply(address, true, `${what} as a private draft.`, saved.id)
     sendList(address, list)
   })
 

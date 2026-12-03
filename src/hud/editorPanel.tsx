@@ -1,6 +1,6 @@
 import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { canRedo, canUndo, check, copyEditorCode, exitEditor, flipH, flipV, importCode, newBlank, openEditor, pickTool, playTest, redo, resize, rotate, rotateTool, setMode, undo } from '../game/editor'
+import { canRedo, canUndo, check, exitEditor, newBlank, openEditor, pickTool, playTest, redo, resize, rotateTool, setMode, undo } from '../game/editor'
 import { editor } from '../game/session'
 import { testProof } from '../game/testProof'
 import { canPublishEditorLevel, confirmPublication, creatorName, hasCompletedEditorTest, hasCreatorWallet, hasPublishName, openMyLevels, proposedPublicName, publishFeedback, resetPublishFeedback, resetSaveFeedback, saveCurrentLevel, saveFeedback } from '../game/levelStore'
@@ -83,14 +83,13 @@ const TileSlot=(props:{tool:typeof TOOLS[number];width:number;height:number;key?
   )
 }
 
-type Modal='tools'|'publish'|'save'|'resize'|'new'|'code'|'exit'|'check'|'testError'
+type Modal='tools'|'publish'|'save'|'resize'|'new'|'exit'|'check'|'testError'
 let modal:Modal='tools'
 let newW=7,newH=7
 let saveName='',ignoreSubmittedClear=false
 function openModal(which:Modal){
   if(which==='publish')resetPublishFeedback()
   if(which==='save'){resetSaveFeedback();saveName=editor.levelName;ignoreSubmittedClear=false}
-  if(which==='code'){editor.importText='';editor.status='';editor.statusKind='info'}
   modal=which;editor.panelOpen=true
 }
 function closeModal(){editor.panelOpen=false}
@@ -214,19 +213,16 @@ const Dock=(props:{rect:Rect})=>{
 /** Actions, not settings: selecting a row executes it or opens its specific
  * form. A transparent dismissal layer prevents accidental painting. */
 const ToolsDropdown=(props:{layout:ReturnType<typeof editorViewport>})=>{
-  const phone=mobile(),rect=editorToolsMenu(props.layout,phone)
+  const phone=mobile()
   const perform=(fn:()=>void)=>()=>{closeModal();fn()}
   const entries:{id:string;key:string;icon?:string;fn:()=>void;danger?:boolean}[]=[
     ...(phone?[{id:'save',key:'save',icon:'save',fn:()=>openModal('save')},{id:'publish',key:'publish',icon:'icons/icon_check.png',fn:()=>openModal('publish')}]:[]),
     {id:'new',key:'new',icon:'plus',fn:()=>{newW=7;newH=7;openModal('new')}},
     {id:'resize',key:'resize',icon:'fit',fn:()=>openModal('resize')},
     {id:'load',key:'myLevels',icon:'icons/icon_levels.png',fn:perform(openMyLevels)},
-    {id:'code',key:'code',icon:'icons/icon_code.png',fn:()=>openModal('code')},
-    {id:'flipH',key:'flipH',fn:perform(flipH)},
-    {id:'flipV',key:'flipV',fn:perform(flipV)},
-    {id:'rotate',key:'rotate',icon:'turn',fn:perform(rotate)},
     {id:'exit',key:'exit',icon:'icons/icon_lobby.png',fn:()=>openModal('exit'),danger:true}
   ]
+  const rect=editorToolsMenu(props.layout,phone,entries.length) // fewer rows, taller and easier to hit
   return (
     <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'none'}}>
       <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0},width:'100%',height:'100%',pointerFilter:'block'}} onMouseDown={closeModal}/>
@@ -304,10 +300,10 @@ const SideControls=(props:{layout:ReturnType<typeof editorViewport>})=>{
   )
 }
 
-const ModalTitle:Record<Modal,string>={tools:'levelTools',publish:'publish',save:'save',resize:'resize',new:'new',code:'code',exit:'exit',check:'check',testError:'test'}
+const ModalTitle:Record<Modal,string>={tools:'levelTools',publish:'publish',save:'save',resize:'resize',new:'new',exit:'exit',check:'check',testError:'test'}
 const Dialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
   const phone=mobile(),w=Math.min(phone?710:660,props.layout.width*.86)
-  const h=Math.min(modal==='save'?345:modal==='code'?360:modal==='check'||modal==='testError'?208:modal==='exit'?290:330,props.layout.height-48)
+  const h=Math.min(modal==='save'?345:modal==='check'||modal==='testError'?208:modal==='exit'?290:330,props.layout.height-48)
   const inner=w-32,buttonW=Math.floor((inner-24)/3)
   const action=(id:string,key:string,fn:()=>void,accent=false,danger=false)=><Button id={id} label={label(key)} w={buttonW} h={46} onClick={fn} accent={accent} danger={danger}/>
   const field=(name:string,value:string,onChange:(v:string)=>void,onSubmit?:(v:string)=>void)=><Input placeholder={name} value={value} color={PAL.outline} placeholderColor={Color4.create(.27,.38,.53,1)} fontSize={22} onChange={onChange} onSubmit={onSubmit}
@@ -339,15 +335,6 @@ const Dialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
           {row([action('ed-new-w-minus','widthMinus',()=>newW=Math.max(5,newW-1)),<Text value={label('width')} w={buttonW} h={46}/>,action('ed-new-w-plus','widthPlus',()=>newW=Math.min(31,newW+1))])}
           {row([action('ed-new-h-minus','heightMinus',()=>newH=Math.max(5,newH-1)),<Text value={label('height')} w={buttonW} h={46}/>,action('ed-new-h-plus','heightPlus',()=>newH=Math.min(31,newH+1))])}
           <Button id="ed-new-confirm" label={label('create')} w={210} h={44} accent onClick={()=>{newBlank(newW,newH);closeModal()}}/>
-        </UiEntity>}
-        {modal==='code'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
-          <Text value={label('codeHint')} w="100%" h={42} size={18} wrap/>
-          {field(label('pasteCode'),editor.importText,v=>editor.importText=v.slice(0,4096),v=>{importCode(v.slice(0,4096));if(editor.statusKind==='ok')closeModal()})}
-          <UiEntity uiTransform={{flexDirection:'row',justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
-            <Button id="ed-import" label={label('import')} w={170} h={46} accent onClick={()=>{importCode(editor.importText);if(editor.statusKind==='ok')closeModal()}}/>
-            <Space w={15}/><Button id="ed-copy" label={label('copy')} icon="icons/icon_code.png" w={190} h={46} onClick={copyEditorCode}/>
-          </UiEntity>
-          <Space h={8}/><Feedback w={inner} h={55} value={editor.status} kind={editor.statusKind}/>
         </UiEntity>}
         {modal==='exit'&&<UiEntity uiTransform={{width:"100%",flexDirection:"column",alignItems:"center",flexShrink:0,pointerFilter:"none"}}>
           <Text value={label('exitHint')} w="100%" h={72} wrap size={21}/>

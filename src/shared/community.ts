@@ -112,6 +112,12 @@ export class CommunityCatalog {
     this.ownerCounts.set(owner,(this.ownerCounts.get(owner)??0)+1)
   }
   countByOwner(owner:string){return this.ownerCounts.get(owner.toLowerCase())??0}
+  /** Whether this creator already has a published level under this name (ignoring case and surrounding spaces). */
+  ownerHasName(owner:string,name:string){
+    const o=owner.toLowerCase(),n=name.trim().toLowerCase()
+    for(const level of this.levels.values()) if(level.owner.toLowerCase()===o&&level.name.trim().toLowerCase()===n) return true
+    return false
+  }
   get(id: string) { return this.levels.get(id) }
   voteRecord(id: string, address: string) { return this.votes.get(communityVoteKey(id, address)) }
   voteFor(id: string, address: string): CommunityVote { return this.voteRecord(id, address)?.vote ?? 0 }

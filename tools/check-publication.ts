@@ -108,4 +108,7 @@ assert.equal(await repo.publishVerifiedStatus(record),'published')
 const reloaded=new CommunityRepository(storage)
 assert.equal(await reloaded.publishVerifiedStatus({...record,id:'extra'}),'limit')
 assert.equal(await repo.publishVerifiedStatus({...record,owner:other,id:'other-creator'}),'published')
+// One public name per creator (#64): another layout under a name they already published is refused, whatever the case.
+assert.equal(await repo.publishVerifiedStatus({...record,owner:other,id:'other-same-name',name:record.name.toUpperCase()+' '}),'nameTaken')
+assert.equal(await repo.publishVerifiedStatus({...record,owner:other,id:'other-new-name',name:'Another name'}),'published')
 console.log('Publication: blocked-exit replay and persistent per-creator cap passed.')
