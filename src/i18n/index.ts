@@ -8,7 +8,7 @@
 
 import { getPlayerLanguage, onPlayerLanguageChanged } from '@dcl/sdk/platform'
 import { mobile } from '../hud/platform'
-import { SPRITE_SIZE_I18N } from '../hud/spriteSizesI18n'
+import { localizedSpritePath } from '../hud/spritePaths'
 import { EN } from './en'
 import { ES } from './es'
 import { PT } from './pt'
@@ -57,9 +57,7 @@ export function t(key: string, args: Args = {}): string {
  * has localized copies in i18n/<lang>/ (tools/i18n-sprites.py), used when the language has one; others are shared.
  */
 export function localSprite(file: string, lang: Lang = uiLang()): string {
-  if (lang === 'en') return file
-  const loc = `i18n/${lang}/${file}`
-  return SPRITE_SIZE_I18N[loc] ? loc : file
+  return localizedSpritePath(file,lang)
 }
 
 /** Run `fn` whenever the UI language changes (for text that is not redrawn every frame: 3D signs, hover texts). */

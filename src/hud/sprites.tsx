@@ -3,6 +3,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { SPRITE_SIZE } from './spriteSizes'
 import { SPRITE_SIZE_I18N } from './spriteSizesI18n'
 import { localSprite } from '../i18n'
+import { REV } from './spritePaths'
 export { localSprite }
 
 // "Arcade helado" (option C) sprites live in assets/images/revamp. Every framed sprite was exported the same way:
@@ -13,7 +14,7 @@ export { localSprite }
 // Nine-slice backgrounds are not implemented on the mobile client (it tiles instead of stretching), so stretchable
 // sprites are cut by hand into up to nine pieces with `uvs` + 'stretch', which renders the same on desktop and phone.
 
-export const REV = 'assets/images/revamp/'
+export { REV }
 const PAD = 6
 
 export type Geo = { scale: number; sh: number }

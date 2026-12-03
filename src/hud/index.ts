@@ -1,6 +1,7 @@
 import { TOP_DOWN_OVERLAY_Z, setupTopDownOverlay } from './topDownOverlay'
 import { CameraModeArea, CameraType, engine, InputAction, InputModifier, SkyboxTime, Transform, TouchScreenControls } from '@dcl/sdk/ecs'
 import { ReactEcsRenderer } from '@dcl/sdk/react-ecs'
+import { setupUiTextureWarmer } from './textureWarmer'
 import { Hud, completeShowing, options, languagePanel } from './hud'
 import { topDownView } from '../game/topDown'
 import { pushEffort, pushPrompt } from '../game/world'
@@ -135,6 +136,7 @@ export function setupHud() {
   })
   // No canvas options: the SDK picks 1920x1080 (desktop) / 1600x720 (phone) and applies the device safe-area inset.
   // zIndex only orders it above the top-down overlay, which has its own full-screen renderer.
+  setupUiTextureWarmer()
   ReactEcsRenderer.setUiRenderer(Hud, { zIndex: TOP_DOWN_OVERLAY_Z + 1 })
   setupTopDownOverlay()
   // Phones play in a fixed morning sky (09:00). Applied once, as soon as the platform lookup answers.
