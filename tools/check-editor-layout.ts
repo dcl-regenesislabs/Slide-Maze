@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { DEBUG_EDITOR } from '../src/game/debug'
+assert.equal(DEBUG_EDITOR,false,'Disable editor debug before committing or deploying')
 import { editorBoardScale, editorCameraFrame, editorLayout, editorToolsMenu, editorTestHudLayout, Canvas } from '../src/hud/editorLayout'
 import { changedEditorCells } from '../src/game/editorOps'
 import { decodeLevelCode, encodeLevelCode } from '../src/game/levelCode'

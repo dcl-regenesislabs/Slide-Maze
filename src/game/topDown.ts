@@ -12,7 +12,7 @@
 import { engine, Entity, InputModifier, MainCamera, PointerLock, Transform, UiCanvasInformation, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { DIRS, DIR_DELTA, Dir, Pt } from './grid'
-import { canReachExit, push, reachable } from './logic'
+import { push, reachable } from './logic'
 import { editor, session } from './session'
 import { editorViewport } from '../hud/editorViewport'
 import { editorCameraFrame } from '../hud/editorLayout'
@@ -43,7 +43,6 @@ export function panEditorView(dx:number,dy:number) {
 
 let camera: Entity | null = null
 let seenGen = -1
-let doorDone = false
 
 /** Turn the top-down view on or off (the Options menu entry). */
 export function toggleTopDown() {
@@ -65,7 +64,6 @@ export function enterTopDown() {
   topDownView.player = avatarTile() ?? view.level.start
   topDownUi.selected = -1
   seenGen = levelGen
-  doorDone = false
   freeze(true)
   if(editor.open)PointerLock.createOrReplace(engine.CameraEntity,{isPointerLocked:false})
 }
@@ -196,7 +194,6 @@ function topDownSystem() {
     topDownView.player = view.level.start
     topDownUi.selected = -1
     topDownUi.blockedExitShown = false
-    doorDone = false
   }
   if (topDownUi.selected >= view.blocks.length) topDownUi.selected = -1 // the cube was used up filling a pit
   // the camera follows the level size and the screen shape (a phone turned round)
@@ -210,9 +207,8 @@ function topDownSystem() {
   if (!InputModifier.has(engine.PlayerEntity)) freeze(true)
 
   // every plate covered in a level with a door: once the door is open, walk the hidden player out if they can get there
-  if (!editor.open && session.unlocked && !session.solved && view.door >= 1 && !doorDone) {
-    doorDone = true
-    if (canReachExit(view.state, topDownView.player)) completeFromTopDown()
+  if (!editor.open && session.unlocked && !session.solved && view.door >= 1 && !view.sliding) {
+    if (view.exitReachable) completeFromTopDown()
     else if (!topDownUi.blockedExitShown) {
       topDownUi.blockedExitShown = true
       session.toastText = t('play.blocked')

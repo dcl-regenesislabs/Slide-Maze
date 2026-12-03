@@ -1,7 +1,7 @@
 // Injectable storage boundary: server routes stay small and the persistence/race behavior can
 // be exercised in Node without a running Explorer or network service.
 import {
-  CommunityCatalog, COMMUNITY_LEVEL_PREFIX, COMMUNITY_VOTE_PREFIX, PublishedCommunityLevel,
+  CommunityCatalog, COMMUNITY_LEVEL_PREFIX, COMMUNITY_VOTE_PREFIX, MAX_PUBLISHED_LEVELS, PublishedCommunityLevel,
   CommunityVote, VoteRecord, communityLevelKey, communityVoteKey, normalizePublished, normalizeVote,
   validId, validAddress, validVote
 } from '../shared/community'
@@ -93,17 +93,23 @@ export class CommunityRepository {
     })
   }
 
-  /** Called by the editor's verified-solve publication path, never by a draft save or a raw client request. */
-  publishVerified(value: PublishedCommunityLevel): Promise<boolean> {
+  /** Serialize cap enforcement with publication. Existing immutable IDs are
+   * idempotent even when the creator has reached the cap. */
+  publishVerifiedStatus(value: PublishedCommunityLevel): Promise<'published'|'limit'|'invalid'|'storage'> {
     return this.serialize(async () => {
       const level = normalizePublished(value)
-      if (!level) return false
+      if (!level) return 'invalid'
       await this.ready()
       const existing = this.catalog.get(level.id)
-      if (existing) return existing.owner === level.owner && existing.code === level.code && existing.name === level.name
-      if (!(await this.storage.set(communityLevelKey(level.id), level))) return false
+      if (existing) return existing.owner === level.owner && existing.code === level.code && existing.name === level.name ? 'published' : 'invalid'
+      if (this.catalog.countByOwner(level.owner) >= MAX_PUBLISHED_LEVELS) return 'limit'
+      if (!(await this.storage.set(communityLevelKey(level.id), level))) return 'storage'
       this.catalog.add(level)
-      return true
+      return 'published'
     })
+  }
+
+  async publishVerified(value: PublishedCommunityLevel): Promise<boolean> {
+    return (await this.publishVerifiedStatus(value)) === 'published'
   }
 }

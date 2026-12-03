@@ -2,8 +2,7 @@
 // Opened by walking through the lobby's Editor door (lobbyDoors.ts). It edits in the top-down view: the camera looks straight down on the level, the avatar
 // is hidden, and the tiles are painted by clicking (tapping) them on screen (the cell buttons are drawn by
 // hud/topDownOverlay.tsx). The level is edited as ASCII rows; only changed cells update in the world. Play
-// tries it from above with the top-down controls, and Save stores its level code on the server (My levels, and the
-// shared registry of player levels once it is solvable, see server.ts).
+// tries it from above with the top-down controls; Save stores a private draft and Publish verifies a completed test.
 
 import { engine, InputAction, inputSystem, PointerEventType } from '@dcl/sdk/ecs'
 import { mobile } from '../hud/platform'
@@ -17,6 +16,8 @@ import { decodeLevelCode, encodeLevelCode } from './levelCode'
 import { beginTestProof, leaveTestProof } from './testProof'
 import { solveSteps, Solution } from './solver'
 import { createState } from './logic'
+import { LevelValidationError } from './validationError'
+import { levelBudget } from '../shared/levelBudget'
 import { EDITOR_ENABLED, editor, EditorTool, session } from './session'
 
 // Undo / redo: a snapshot of the rows is taken before every change.
@@ -38,7 +39,7 @@ export function undo() {
   if (!prev) return
   future.push(editor.rows.slice())
   editor.rows = prev
-  say('info', 'Undone.')
+  say('info',t('editor.undone'))
   refresh()
 }
 
@@ -47,7 +48,7 @@ export function redo() {
   if (!next) return
   past.push(editor.rows.slice())
   editor.rows = next
-  say('info', 'Redone.')
+  say('info',t('editor.redone'))
   refresh()
 }
 
@@ -60,11 +61,20 @@ function say(kind: 'info' | 'ok' | 'bad', text: string) {
 }
 
 /** Parse the working rows. Returns the level, or the reason it is not playable yet. */
+function localizedError(error:unknown) {
+  return error instanceof LevelValidationError?t(error.key,error.args):t('editor.error.invalid')
+}
+function fitsBudget(rows:string[]) {
+  if(levelBudget(rows).ok)return true
+  say('bad',t('editor.error.budget'))
+  return false
+}
 function tryParse(): { level: Level } | { error: string } {
+  if(!levelBudget(editor.rows).ok)return {error:t('editor.error.budget')}
   try {
     return { level: parseLevel(editor.levelName.trim()||'Custom', editor.rows) }
   } catch (e) {
-    return { error: (e as Error).message }
+    return { error: localizedError(e) }
   }
 }
 
@@ -73,12 +83,13 @@ let lastSize=''
 function refresh() {
   checkJob=null
   leaveTestProof(encodeLevelCode(editor.rows))
-  if(editor.checking)say('info','Level changed. Check again when ready.')
+  if(editor.checking)say('info',t('editor.changed'))
   editor.checking=false
   const size=`${editor.rows[0]?.length??0}x${editor.rows.length}`
   if(size!==lastSize){lastSize=size;fitEditorView()}
   if(editor.hover&&!editor.rows[editor.hover.y]?.[editor.hover.x])editor.hover=null
   if(editor.anchor&&!editor.rows[editor.anchor.y]?.[editor.anchor.x])editor.anchor=null
+  if(!fitsBudget(editor.rows))return
   const res = tryParse()
   if ('error' in res) {
     // No rules while building: draw whatever is there (a plate with no block yet, no start, a stray exit...). The level
@@ -268,22 +279,26 @@ export function paint(x: number, y: number) {
       say('info',t('editor.areaSecond'))
       return
     }
+    const rows=fillRect(editor.rows, editor.anchor.x, editor.anchor.y, x, y, editor.tool)
+    if(!fitsBudget(rows)){editor.anchor=null;return}
     snapshot()
-    editor.rows = fillRect(editor.rows, editor.anchor.x, editor.anchor.y, x, y, editor.tool)
+    editor.rows = rows
     editor.anchor = null
     say('info',t('editor.areaFirst'))
     refresh()
     return
   }
   if (editor.rows[y][x] === editor.tool) return // nothing to change, nothing to undo
-  snapshot()
   const rows = editor.rows.map((r) => r.split(''))
   if (editor.tool === '@') {
     // there is only one player start
     for (const r of rows) for (let i = 0; i < r.length; i++) if (r[i] === '@') r[i] = '.'
   }
   rows[y][x] = editor.tool
-  editor.rows = rows.map((r) => r.join(''))
+  const nextRows=rows.map(r=>r.join(''))
+  if(!fitsBudget(nextRows))return
+  snapshot()
+  editor.rows = nextRows
   say('info','')
   refresh()
 }
@@ -298,7 +313,7 @@ export function newBlank(w = 7, h = 7) {
   )
   editor.anchor=null
   fitEditorView()
-  say('info', 'Blank level. Needs a start (@), a plate (P) and a block (B).')
+  say('info',t('editor.blank'))
   refresh()
 }
 
@@ -309,15 +324,17 @@ export function growEdge(edge: Edge, delta: 1 | -1) {
   const vertical = edge === 'N' || edge === 'S'
   const next = (vertical ? editor.rows.length : editor.rows[0].length) + delta
   if (next < MIN_SIZE) {
-    say('info', `A level needs at least ${MIN_SIZE} tiles each way.`)
+    say('info',t('editor.minSize',{n:MIN_SIZE}))
     return
   }
   if (next > MAX_SIZE) {
-    say('info', `${MAX_SIZE} tiles is the largest that fits the arena. A bigger level needs a bigger scene.`)
+    say('info',t('editor.maxSize',{n:MAX_SIZE}))
     return
   }
+  const rows=growEdgeRows(editor.rows, edge, delta)
+  if(!fitsBudget(rows))return
   snapshot()
-  editor.rows = growEdgeRows(editor.rows, edge, delta)
+  editor.rows = rows
   editor.anchor=null
   editor.hover=null
   fitEditorView()
@@ -337,9 +354,10 @@ export function importIntoEditor(code: string, name: string) {
   try {
     rows = decodeLevelCode(code)
   } catch (e) {
-    say('bad', (e as Error).message)
+    say('bad', localizedError(e))
     return
   }
+  if(!fitsBudget(rows))return
   if (!editor.open) openEditor() // picked from My levels outside the editor (the level menu)
   if (!editor.open) return
   snapshot()
@@ -349,21 +367,22 @@ export function importIntoEditor(code: string, name: string) {
   editor.levelName = name
   session.menuOpen = false
   session.codeOpen = false
-  say('ok', `Loaded "${name}".`)
+  say('ok',t('editor.loaded',{name}))
   refresh()
 }
 
 export function importCode(text: string) {
   try {
     const rows = decodeLevelCode(text)
+    if(!fitsBudget(rows))return
     snapshot()
     editor.rows = rows
     editor.anchor=null
     fitEditorView()
-    say('ok', 'Level code loaded.')
+    say('ok',t('editor.codeLoaded'))
     refresh()
   } catch (e) {
-    say('bad', (e as Error).message)
+    say('bad', localizedError(e))
   }
 }
 
@@ -389,12 +408,11 @@ function checkSystem(){
     if(!res.done)continue
     const sol:Solution=res.value
     if(checkJob.pushes!==undefined){
-      const ledge=!sol.solvable&&!sol.truncated?' (needs pushing from the ledge)':''
-      say('ok',`Solvable in ${checkJob.pushes} pushes${ledge}.`)
+      say('ok',t(!sol.solvable&&!sol.truncated?'editor.solvableLedge':'editor.solvable',{n:checkJob.pushes}))
       checkJob=null;editor.checking=false;return
     }
     if(!sol.solvable){
-      say('bad',sol.truncated?'Too big to check here. Send the code to review it.':'NOT SOLVABLE. No sequence of pushes covers every plate.')
+      say('bad',t(sol.truncated?'editor.checkTooBig':'editor.notSolvable'))
       checkJob=null;editor.checking=false;return
     }
     const without=parseLevel('c',checkJob.level.rows.map(r=>r.replace(/#/g,'W')))
@@ -409,8 +427,8 @@ export function copyEditorCode() {
   copyToClipboard({ text: editorCode() }).then(
     () => {
       session.copiedAt = Date.now()
-      say('ok', 'Level code copied. Paste it to share or review.')
+      say('ok',t('editor.copied'))
     },
-    () => say('bad', 'Could not copy. Select the code from the Level code panel instead.')
+    () => say('bad',t('editor.copyFailed'))
   )
 }

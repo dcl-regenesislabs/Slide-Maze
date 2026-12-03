@@ -9,6 +9,7 @@ import { decodeLevelCode } from '../game/levelCode'
 import { LEVELS } from '../game/levels'
 import { levelPar, levelScore } from '../game/score'
 import { setupPublicationServer } from './publication'
+import { levelBudget } from '../shared/levelBudget'
 import { cleanName, shortAddress } from '../shared/names'
 import { LEADERBOARD_SENT, LEADERBOARD_SIZE, MAX_LEVEL_SIZE, MAX_NAME_LENGTH, MAX_SAVED_LEVELS, room } from '../shared/messages'
 
@@ -227,6 +228,7 @@ export function initServer() {
     let level: Level
     try {
       level = parseLevel(name, decodeLevelCode(data.code), true)
+      if (!levelBudget(level.rows).ok) throw new Error('Level exceeds the model budget')
       if (level.width > MAX_LEVEL_SIZE || level.height > MAX_LEVEL_SIZE) throw new Error(`levels can be at most ${MAX_LEVEL_SIZE}x${MAX_LEVEL_SIZE}`)
     } catch (e) {
       reply(address, false, `Not a valid level: ${(e as Error).message}`)

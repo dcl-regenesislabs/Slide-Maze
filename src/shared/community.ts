@@ -2,8 +2,10 @@
 import { parseLevel, Level } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
 import { cleanName } from './names'
+import { levelBudget } from './levelBudget'
 
 export const COMMUNITY_PAGE_SIZE = 10
+export const MAX_PUBLISHED_LEVELS = 20
 export const COMMUNITY_MAX_SIZE = 31
 export const COMMUNITY_MAX_QUERY = 4096
 // Share codes may be long but are ASCII; arbitrary search text remains bounded well below the message cap.
@@ -69,7 +71,9 @@ export function parseCommunityCode(name: string, code: string): Level {
     }
     if (width !== w || used !== row.length) throw new Error('Invalid row')
   }
-  return parseLevel(name, decodeLevelCode(code))
+  const level=parseLevel(name, decodeLevelCode(code))
+  if(!levelBudget(level.rows).ok)throw new Error('Level exceeds the model budget')
+  return level
 }
 
 export function normalizePublished(value: unknown): PublishedCommunityLevel | null {
@@ -100,7 +104,14 @@ export class CommunityCatalog {
   private votes = new Map<string, VoteRecord>()
   private totals = new Map<string, { likes: number; dislikes: number }>()
 
-  add(level: PublishedCommunityLevel) { if (!this.levels.has(level.id)) this.levels.set(level.id, level) }
+  private ownerCounts = new Map<string,number>()
+  add(level: PublishedCommunityLevel) {
+    if(this.levels.has(level.id))return
+    this.levels.set(level.id,level)
+    const owner=level.owner.toLowerCase()
+    this.ownerCounts.set(owner,(this.ownerCounts.get(owner)??0)+1)
+  }
+  countByOwner(owner:string){return this.ownerCounts.get(owner.toLowerCase())??0}
   get(id: string) { return this.levels.get(id) }
   voteRecord(id: string, address: string) { return this.votes.get(communityVoteKey(id, address)) }
   voteFor(id: string, address: string): CommunityVote { return this.voteRecord(id, address)?.vote ?? 0 }

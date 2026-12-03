@@ -13,7 +13,7 @@ import { LOBBY_SPAWN } from './lobby'
 import { exitGlow, setGlow } from './doorGlow'
 import { ARROW_DIR, DIRS, DIR_DELTA, Dir, FAN_DIR, Level, Pt } from './grid'
 import { LEVELS, levelCode } from './levels'
-import { GameState, blockAt, createState, isPlateCovered, isSolved, playerCanStand, push, reachable } from './logic'
+import { GameState, blockAt, canReachExit, createState, isPlateCovered, isSolved, playerCanStand, push, reachable } from './logic'
 import { Solution, solveFrom, solveSteps } from './solver'
 import { levelPar, levelScore } from './score'
 import { SFX, playSfx, preloadSfx, startMusic, startWind, stopWind } from './sfx'
@@ -444,6 +444,7 @@ function clearLevel() {
   clearHint()
   endPushEmote(true)
   if (!rt) return
+  exitReachCache=null
   blockGlow.clear()
   if (rt.door?.zone) triggerAreaEventsSystem.removeOnTriggerEnter(rt.door.zone)
   if(rt.editorCanvas)for(const row of rt.editorCanvas.cells)for(const cell of row)for(const entity of cell)engine.removeEntity(entity)
@@ -1004,6 +1005,21 @@ function planFrom(r: Runtime): Pt {
   return l.start
 }
 
+/** Recalculate the path only when a block moves or the player changes tile. */
+let exitReachCache:{state:GameState;player:Pt;reachable:boolean}|null=null
+function exitReachable(r:Runtime):boolean {
+  if(!r.door)return true
+  const player=planFrom(r)
+  if(exitReachCache?.state===r.state&&exitReachCache.player.x===player.x&&exitReachCache.player.y===player.y)return exitReachCache.reachable
+  const reachable=canReachExit(r.state,player)
+  exitReachCache={state:r.state,player,reachable}
+  return reachable
+}
+/** Covered plates do not end a door puzzle if its exit is still blocked. */
+function pushesLocked(r:Runtime):boolean {
+  return session.unlocked && exitReachable(r)
+}
+
 /** The next push the solver recommends from where things stand now (the hint uses it). */
 export type PushPlan =
   | { kind: 'push'; blockIndex: number; block: Pt; dir: Dir; stand: Pt; pushes: number }
@@ -1030,7 +1046,7 @@ export function planNextPush(limit = 60_000): PushPlan {
 
 /** Ask the solver for the next push from where things stand now, and mark it in the world. */
 export function showHint() {
-  if (!rt || rt.slide || session.unlocked) return
+  if (!rt || rt.slide || pushesLocked(rt)) return
   clearHint()
   const say = (text: string) => {
     session.hintText = text
@@ -1360,16 +1376,29 @@ function finishSlide(after: GameState, bounce: boolean) {
     rt.bounce = { index: s.index, t: 0, dx, dz, bx: s.to.x, bz: s.to.z }
   }
   refreshPlates(true)
-  if (isSolved(rt.state) && !session.unlocked && !session.solved) {
-    session.unlocked = true
-    // the clock stops on the last block, not when the player reaches the exit door
-    session.finishedAt = Date.now()
-    if (rt.door) {
-      // every plate is covered: the door opens and the player walks through it to finish
-      rt.door.target = true
-      plateOn(rt.door.cx, FLOOR_TOP, rt.door.cz)
-    } else {
-      completeLevel()
+  if(session.solved)return
+  const covered=isSolved(rt.state)
+  if(covered){
+    if(!session.unlocked){
+      session.unlocked=true
+      if(rt.door){
+        rt.door.target=true
+        plateOn(rt.door.cx,FLOOR_TOP,rt.door.cz)
+      }else completeLevel()
+    }
+    // If an extra push is needed to clear the exit, the clock keeps running.
+    if(pushesLocked(rt))session.finishedAt ||= Date.now()
+    else session.finishedAt=0
+  }else if(session.unlocked){
+    session.unlocked=false
+    session.finishedAt=0
+    const d=rt.door
+    if(d){
+      d.target=false;d.started=false;d.t=0;d.open=0
+      exitGlow(d.entity,0)
+      if(!MeshCollider.has(d.gate))MeshCollider.setBox(d.gate,ColliderLayer.CL_PHYSICS)
+      const anim=Animator.getMutable(d.entity).states[0]
+      anim.playing=true;anim.speed=0;anim.shouldReset=true
     }
   }
 }
@@ -1391,13 +1420,13 @@ let stuckJob: { it: Generator<void, Solution, void>; state: GameState; gen: numb
 /** `after` is the state the push leads to; the player then stands on `blockWasAt`, where the pushed block was. */
 function startStuckCheck(after: GameState, blockWasAt: Pt) {
   session.stuck = false
-  stuckJob = isSolved(after) ? null : { it: solveSteps(after, blockWasAt, STUCK_SEARCH_LIMIT), state: after, gen: levelGen, result: null }
+  stuckJob = isSolved(after) && canReachExit(after,blockWasAt) ? null : { it: solveSteps(after, blockWasAt, STUCK_SEARCH_LIMIT), state: after, gen: levelGen, result: null }
 }
 
 function stuckSystem() {
   const job = stuckJob
   if (!job) return
-  if (!rt || job.gen !== levelGen || session.unlocked || session.solved) {
+  if (!rt || job.gen !== levelGen || pushesLocked(rt) || session.solved) {
     stuckJob = null
     return
   }
@@ -1538,7 +1567,7 @@ function pushSystem(dt: number) {
   if (rt.cooldown > 0) rt.cooldown -= dt // also in the top-down view: its pushes wait for the same cooldown
   if (topDownView.on) return noPrompt() // pushes come from the top-down controls, the hidden avatar does nothing
   if (editor.open) return noPrompt() // E belongs to the editor's tool switch there
-  if (session.solved || session.unlocked || rt.resetIn > 0) {
+  if (session.solved || pushesLocked(rt) || rt.resetIn > 0) {
     if (charge) endCharge('cancel')
     return noPrompt()
   }
@@ -1691,14 +1720,16 @@ export function playView() {
     state: rt.state,
     blocks: rt.blocks.map((e) => Transform.get(e).position),
     // a push cannot start now: a block is moving or settling, the level is over, or it is about to reset
-    busy: !!rt.slide || rt.cooldown > 0 || session.solved || session.unlocked || rt.resetIn > 0,
+    busy: !!rt.slide || rt.cooldown > 0 || session.solved || pushesLocked(rt) || rt.resetIn > 0,
+    sliding:!!rt.slide,
+    exitReachable:session.unlocked&&!rt.slide&&exitReachable(rt),
     door: rt.door ? rt.door.open : -1 // how far the exit door has opened (0 - 1), -1 = no door
   }
 }
 
 /** Push block `index` the way `dir` from the top-down controls. False if it could not start. */
 export function pushFromTopDown(index: number, dir: Dir): boolean {
-  if (!rt || rt.slide || rt.cooldown > 0 || session.solved || session.unlocked || rt.resetIn > 0) return false
+  if (!rt || rt.slide || rt.cooldown > 0 || session.solved || pushesLocked(rt) || rt.resetIn > 0) return false
   if (!push(rt.state, index, dir).moved) return false
   startPush(index, dir)
   return true

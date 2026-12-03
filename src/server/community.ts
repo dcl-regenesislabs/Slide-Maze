@@ -4,6 +4,7 @@ import { Storage } from '@dcl/sdk/server'
 import { room } from '../shared/messages'
 import { CommunityVote, normalizeCommunityQuery, PublishedCommunityLevel, validAddress, validId, validVote } from '../shared/community'
 import { CommunityRepository } from './communityRepository'
+import { allow } from './rateLimit'
 
 const repository = new CommunityRepository(Storage)
 const lastVoteAt = new Map<string, number>()
@@ -16,16 +17,7 @@ const VOTE_INTERVAL_MS = 600
  * this exact immutable layout/revision. Do not publish directly from the saveLevel draft handler.
  * The editor publication handler verifies the transcript before calling this.
  */
-export const publishVerifiedCommunityLevel = (value: PublishedCommunityLevel) => repository.publishVerified(value)
-
-function allow(map: Map<string, number>, key: string, interval: number) {
-  const now = Date.now()
-  if (now - (map.get(key) ?? 0) < interval) return false
-  map.set(key, now)
-  // Drop old rate-limit entries opportunistically.
-  if (map.size > 2000) for (const [address, at] of map) if (now - at > 60_000) map.delete(address)
-  return true
-}
+export const publishVerifiedCommunityLevel = (value: PublishedCommunityLevel) => repository.publishVerifiedStatus(value)
 
 export function setupCommunityServer() {
   room.onMessage('requestCommunityPage', async (data, context) => {

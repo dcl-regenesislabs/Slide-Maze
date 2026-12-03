@@ -38,7 +38,7 @@ export function verifyTestProof(level:Level, proof:string):boolean {
   let state=createState(level),player=level.start
   for(let i=0;i<proof.length;i+=3){
     const token=proof.slice(i,i+3)
-    if(!/^[0-9a-z]{2}[NESW]$/.test(token)||isSolved(state))return false
+    if(!/^[0-9a-z]{2}[NESW]$/.test(token)||(isSolved(state)&&canReachExit(state,player)))return false
     const index=parseInt(token.slice(0,2),36),dir=token[2] as Dir
     if(!DIRS.includes(dir)||index>=state.blocks.length)return false
     const block=state.blocks[index],delta=DIR_DELTA[dir]

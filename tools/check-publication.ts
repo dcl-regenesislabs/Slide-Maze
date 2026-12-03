@@ -75,3 +75,37 @@ assert.equal(found.total,1)
 assert.equal(found.items[0].name,'New icy puzzle #ABCD')
 assert.equal((await repo.detail(record.id,other))?.code,code)
 console.log('Publication -> live Community Levels catalog integration passed.')
+
+// A valid solve can cover all plates before the player can reach the exit.
+// The extra push clearing the exit is part of the proof, not padding.
+import { parseLevel } from '../src/game/grid'
+import { isSolved, canReachExit } from '../src/game/logic'
+const blockedExit=parseLevel('Blocked exit',[
+  'SSSSSSS',
+  'S@..SSS',
+  'S.BPSSS',
+  'S..B..S',
+  'SSS.SSS',
+  'SSS.SSS',
+  'SSSESSS'
+])
+const partial=push(createState(blockedExit),0,'E')
+assert.ok(partial.moved&&isSolved(partial.state))
+assert.equal(canReachExit(partial.state,{x:2,y:2}),false)
+assert.equal(verifyTestProof(blockedExit,'00E'),false)
+assert.equal(verifyTestProof(blockedExit,'00E01E'),true)
+assert.equal(verifyTestProof(blockedExit,'00E01E01W'),false)
+
+// The cap is persistent and enforced inside the serialized repository write.
+// Concurrent requests cannot each consume the final slot; retries of an
+// existing revision still succeed after the cap has been reached.
+import { MAX_PUBLISHED_LEVELS } from '../src/shared/community'
+const records=Array.from({length:MAX_PUBLISHED_LEVELS},(_,i)=>({...record,id:'cap-'+i,name:'Cap '+i}))
+const results=await Promise.all(records.map(r=>repo.publishVerifiedStatus(r)))
+assert.equal(results.filter(x=>x==='published').length,MAX_PUBLISHED_LEVELS-1)
+assert.equal(results.filter(x=>x==='limit').length,1)
+assert.equal(await repo.publishVerifiedStatus(record),'published')
+const reloaded=new CommunityRepository(storage)
+assert.equal(await reloaded.publishVerifiedStatus({...record,id:'extra'}),'limit')
+assert.equal(await repo.publishVerifiedStatus({...record,owner:other,id:'other-creator'}),'published')
+console.log('Publication: blocked-exit replay and persistent per-creator cap passed.')
