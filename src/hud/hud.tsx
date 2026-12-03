@@ -7,7 +7,7 @@ import { openEditor } from '../game/editor'
 import { closeMyLevels, deleteMyLevel, loadMyLevel, myLevels, openMyLevels } from '../game/levelStore'
 import { EDITOR_ENABLED, editor, elapsedMs, isUnlocked, progress, session } from '../game/session'
 import { starsFor } from '../game/score'
-import { EditorUI, editorAvailable } from './editorPanel'
+import { EditorUI, editorAvailable, openPublishFromTest } from './editorPanel'
 import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, INK, OutlineLabel, PAL, PillButton, S, btnState, hover, isHovered, popFactor, popPress, press } from './theme'
 import { BTN, Digits, FramedSprite, Img, NineBg, REV, Sparkles, TILE, faceOf, fitDigitHeight, sizeOf } from './sprites'
@@ -22,7 +22,10 @@ import { NpcDialog } from './npcDialog'
 import { coachWantsPush, talk } from '../game/intro'
 import { toggleTopDown, topDownView } from '../game/topDown'
 import { LANGS, LANG_NAMES, Lang, followsDevice, t, uiLang } from '../i18n'
-import { chooseLanguage } from '../game/levelStore'
+import { chooseLanguage, completedEditorTestRun } from '../game/levelStore'
+import { testProof } from '../game/testProof'
+import { editorTestHudLayout } from './editorLayout'
+import { editorViewport } from './editorViewport'
 import { mobile } from './platform'
 
 const hexBad = Color4.create(1, 0.54, 0.48, 1)
@@ -50,8 +53,8 @@ const HudSlab = (props: { w: number; h: number }) => {
  * HUD slab (hud/hud_stat_*.png). The caption is a baked sprite (MOVES / TIME / LEVEL n) or outlined text; the value is
  * drawn with the digit sprites when it is a number or a time, otherwise with outlined text (level names).
  */
-const StatPill = (props: { caption: string; captionFile?: string; captionNum?: string; value: string; digits?: boolean; gap?: number; width: number; margin: number; id?: string }) => {
-  const h = S(60)
+const StatPill = (props: { caption: string; captionFile?: string; captionNum?: string; value: string; digits?: boolean; gap?: number; width: number; margin: number; id?: string; height?:number }) => {
+  const h = props.height??S(60)
   const capH = Math.round(h * 0.27)
   const valH = Math.round(h * 0.58)
   const innerW = Math.max(1, props.width - S(16))
@@ -106,6 +109,7 @@ function safeHudWidth() {
   return (c.width - (c.screenInsetArea?.left ?? 0) - (c.screenInsetArea?.right ?? 0)) / scale
 }
 
+const editorTestActive=()=>!session.inLobby&&session.levelIndex<0&&session.communityLevelId===null&&!!testProof.runningCode&&testProof.runningCode===session.code
 let lastMoves = 0
 let lastPoints = -1
 const TopBar = () => {
@@ -117,6 +121,15 @@ const TopBar = () => {
   if (points !== lastPoints) {
     if (lastPoints >= 0) popPress('points')
     lastPoints = points
+  }
+  if(editorTestActive()){
+    const layout=editorTestHudLayout(editorViewport(),mobile()),r=layout.stats
+    const common={height:layout.statH,margin:layout.margin}
+    return <UiEntity uiTransform={{positionType:'absolute',position:{left:r.x,top:r.y},width:r.w,height:r.h,flexDirection:'row',alignItems:'center',justifyContent:'center',pointerFilter:'none'}}>
+      <StatPill id="moves" caption={t('hud.moves')} captionFile="hud/label_moves.png" value={`${session.moves}`} digits width={layout.movesW} {...common}/>
+      <StatPill caption={t('hud.customLevel')} value={session.name} width={layout.nameW} {...common}/>
+      <StatPill caption={t('hud.time')} captionFile="hud/label_time.png" value={fmtTime(elapsedMs())} digits width={layout.timeW} {...common}/>
+    </UiEntity>
   }
   // Reserve space for native controls on the left and the actual localized Options
   // sprite on the right, then allocate the remaining width to the four stat cards.
@@ -359,7 +372,8 @@ const MenuItem = (props: { item: MenuEntry; w: number; h: number; margin?: { bot
 }
 
 const SideButtons = () => {
-  const h = S(42)
+  const testLayout=editorTestActive()?editorTestHudLayout(editorViewport(),mobile()):null
+  const h = testLayout?.backH??S(42)
   const m = { bottom: S(8) }
   const columns = session.inLobby && !mobile() ? 1 : 2
   const itemW = S(mobile()?148:170)
@@ -387,14 +401,14 @@ const SideButtons = () => {
       uiTransform={{
         positionType: 'absolute',
         // Options is centred on the top bar's row (the bar is S(60) tall at S(10) from the top)
-        position: { top: S(10) + Math.round((S(60) - h) / 2), right: S(12) },
+        position: { top: testLayout?.actionY??(S(10) + Math.round((S(60) - h) / 2)), right: testLayout?.actionRight??S(12) },
         flexDirection: 'column',
         alignItems: 'flex-end',
         pointerFilter: 'none'
       }}
     >
       {EDITOR_ENABLED && editorAvailable() && !session.inLobby && session.levelIndex < 0 && session.communityLevelId === null ? (
-        <PillButton id="back-to-editor" label={t('common.backToEditor')} width={S(190)} height={h} accent onClick={act(openEditor)} margin={m} />
+        <PillButton id="back-to-editor" label={t('common.backToEditor')} width={testLayout?.backW??S(190)} height={h} fontSize={testLayout?Math.min(22,Math.floor((testLayout.backW-16)/(t('common.backToEditor').length*.57))):undefined} accent onClick={act(openEditor)} margin={m} />
       ) : null}
       <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
         <PillButton
@@ -546,6 +560,7 @@ const CompletePanel = () => {
           />
         ) : null}
         {scored ? <UiEntity uiTransform={{ height: S(12), pointerFilter: 'none' }} /> : null}
+        {custom&&completedEditorTestRun()&&<PillButton id="complete-publish" label={t('editor.publish')} width={S(240)} height={S(46)} accent onClick={openPublishFromTest} margin={{bottom:S(10)}}/>}
         <UiEntity uiTransform={{ flexDirection: 'row', height: S(50), pointerFilter: 'none' }}>
           {communityRun ? (
             <PillButton id="back-community" label={t('community.browse')} width={S(200)} height={S(46)} accent onClick={returnToCommunity} margin={{ right: S(12) }} />
@@ -829,6 +844,14 @@ export const completeShowing = () =>
 
 export const Hud = () => {
   if (session.communityOpen) return <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}><UiTextureWarmer/><CommunitySelectorUI/></UiEntity>
+  // Build mode owns the full scene HUD. Gameplay stats, prompts, Options and
+  // guide notices do not belong over its board (especially on a phone).
+  if(editor.open)return (
+    <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}>
+      <UiTextureWarmer/>
+      {myLevels.panelOpen?<MyLevelsPanel/>:<EditorUI/>}
+    </UiEntity>
+  )
   // the Level Complete panel stands alone, like the other full panels: no top bar, banners or Options under it (the HUD
   // system in index.ts closes Options and the settings panels when it shows; nothing here writes state)
   const completeOpen = completeShowing()
@@ -850,7 +873,6 @@ export const Hud = () => {
       {languagePanel.open && <LanguagePanel />}
       {session.menuOpen && <LevelMenu />}
       {Date.now() < session.hintUntil && !session.stuck && !session.inLobby && !session.menuOpen && !completeOpen && !talking && <HintBanner />}
-      {editor.open && <EditorUI />}
       {myLevels.panelOpen && <MyLevelsPanel />}
       {completeOpen && <CompletePanel />}
       {!completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !languagePanel.open && (!talking || coachWantsPush()) && <PushPrompt />}

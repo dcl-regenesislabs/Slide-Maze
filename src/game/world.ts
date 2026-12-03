@@ -1,7 +1,7 @@
 // The 3D side of the game (greybox look): spawns a level from data, detects the avatar pushing a block,
 // animates the slide, and tells the session when the level is solved. All the rules live in logic.ts.
 
-import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, PointerEvents, PointerEventType, pointerEventsSystem, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem } from '@dcl/sdk/ecs'
+import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MeshCollider, MeshRenderer, PointerEventType, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { copyToClipboard, movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { cameraShake } from './cameraShake'
@@ -13,12 +13,15 @@ import { LOBBY_SPAWN } from './lobby'
 import { exitGlow, setGlow } from './doorGlow'
 import { ARROW_DIR, DIRS, DIR_DELTA, Dir, FAN_DIR, Level, Pt } from './grid'
 import { LEVELS, levelCode } from './levels'
-import { GameState, blockAt, createState, isPlateCovered, isSolved, playerCanStand, push, reachable } from './logic'
+import { GameState, blockAt, canReachExit, createState, isPlateCovered, isSolved, playerCanStand, push, reachable } from './logic'
 import { Solution, solveFrom, solveSteps } from './solver'
 import { levelPar, levelScore } from './score'
 import { SFX, playSfx, preloadSfx, startMusic, startWind, stopWind } from './sfx'
 import { editor, progress, session } from './session'
 import { mobile } from '../hud/platform'
+import { editorBoardScale } from '../hud/editorLayout'
+import { changedEditorCells } from './editorOps'
+import { cancelTestRun, finishTestProof, recordTestPush, resetTestProof } from './testProof'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { t } from '../i18n'
 
@@ -104,7 +107,8 @@ interface Runtime {
   level: Level
   state: GameState
   entities: Entity[]
-  picks: Entity[] // editor-only: invisible pointer colliders, one per cell, so tiles can be painted from the 3D view
+  ceiling: Entity[]
+  editorCanvas?: { rows:string[]; cells:Entity[][][] }
   blocks: Entity[]
   plates: Plate[]
   fans: { x: number; z: number; fx: number; fz: number; len: number }[] // wind lanes, for the wind streaks
@@ -251,7 +255,7 @@ const MOUTH_HEIGHT = 0.9 // and how high above the floor
 
 function fanSystem(dt: number) {
   streakT += dt
-  if (!rt || streakT <= STREAK_EVERY) return
+  if (!rt || editor.open || streakT <= STREAK_EVERY) return
   streakT = 0
   for (const f of rt.fans) {
     if (f.len < 1) continue
@@ -440,29 +444,21 @@ function clearLevel() {
   clearHint()
   endPushEmote(true)
   if (!rt) return
-  pickCells.clear()
+  exitReachCache=null
   blockGlow.clear()
-  for (const e of rt.picks) {
-    pointerEventsSystem.removeOnPointerDown(e)
-    pointerEventsSystem.removeOnPointerHoverEnter(e)
-    pointerEventsSystem.removeOnPointerHoverLeave(e)
-    engine.removeEntity(e)
-  }
   if (rt.door?.zone) triggerAreaEventsSystem.removeOnTriggerEnter(rt.door.zone)
+  if(rt.editorCanvas)for(const row of rt.editorCanvas.cells)for(const cell of row)for(const entity of cell)engine.removeEntity(entity)
   for (const e of rt.entities) engine.removeEntity(e)
   stopWind()
   rt = null
 }
 
-function buildLevel(level: Level, index: number, communityId: string | null = null) {
-  clearLevel()
-  clearFx()
-  active = { level, index, communityId }
-  const r: Runtime = {
+function makeRuntime(level:Level):Runtime {
+  return {
     level,
     state: createState(level),
     entities: [],
-    picks: [],
+    ceiling: [],
     blocks: [],
     plates: [],
     fans: [],
@@ -476,6 +472,76 @@ function buildLevel(level: Level, index: number, communityId: string | null = nu
     cooldown: 0,
     resetIn: 0
   }
+}
+
+/** Paint-mode visuals deliberately have no gameplay colliders, particles,
+ * underground island, or cave roof. Reuse a tile until its ASCII cell changes. */
+function buildEditorBoard(level:Level,index:number) {
+  const old=rt?.editorCanvas
+  if(!rt||!old||rt.level.width!==level.width||rt.level.height!==level.height){
+    clearLevel();clearFx()
+    rt=makeRuntime(level)
+    rt.editorCanvas={rows:[],cells:Array.from({length:level.height},()=>Array.from({length:level.width},()=>[] as Entity[]))}
+    buildEditorFrame(rt)
+  }
+  const r=rt,canvas=r.editorCanvas!
+  active={level,index,communityId:null}
+  r.level=level;r.state=createState(level)
+  for(const {x,y} of changedEditorCells(canvas.rows,level.rows)){
+    for(const entity of canvas.cells[y][x])engine.removeEntity(entity)
+    canvas.cells[y][x]=editorCell(level,x,y)
+  }
+  canvas.rows=level.rows.slice()
+  levelGen++
+  resetLevelSession(level,index)
+}
+
+function editorCell(level:Level,x:number,y:number):Entity[]{
+  const out:Entity[]=[],p={x,y},ch=level.rows[y][x],t=level.tiles[y][x]
+  const scale=editorBoardScale(level.width,level.height)
+  const scaledPos=(p:Vector3)=>Vector3.create(ORIGIN.x+(p.x-ORIGIN.x)*scale,FLOOR_TOP+(p.y-FLOOR_TOP)*scale,ORIGIN.z+(p.z-ORIGIN.z)*scale)
+  const scaledSize=Vector3.create(scale,scale,scale)
+  const model=(src:string,pos:Vector3,yaw=0,clip?:string)=>{
+    const e=engine.addEntity()
+    Transform.create(e,{position:scaledPos(pos),scale:scaledSize,rotation:Quaternion.fromEulerDegrees(0,yaw,0)})
+    GltfContainer.create(e,{src,visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})
+    if(clip)Animator.create(e,{states:[{clip,playing:true,speed:0,loop:false,shouldReset:true}]})
+    out.push(e)
+  }
+  const slab=(pos:Vector3,choose:(n:number)=>string,count=9)=>{
+    const e=slabEntity(scaledPos(pos),x,y,-1,choose,count,false)
+    Transform.getMutable(e).scale=scaledSize
+    GltfContainer.getMutable(e).invisibleMeshesCollisionMask=0
+    out.push(e)
+  }
+  const icePos=tileCentre(p,level,FLOOR_TOP-FLOOR_THICK/2)
+  if(t==='O')return out
+  if(t==='#'||t==='E'){
+    slab(tileCentre(p,level,ELEV+(FLOOR_THICK+STEP_HEIGHT)/2),stoneModel)
+    return out
+  }
+  if(t==='F'){slab(icePos,()=>FILL_GAP_MODEL);return out}
+  slab(icePos,iceModel)
+  if(ch==='B')model('assets/models/SlideCube01.glb',tileCentre(p,level,FLOOR_TOP+BLOCK_SIZE/2))
+  else if(t==='S')model('assets/models/Wallcube01.glb',tileCentre(p,level,FLOOR_TOP),(x+y)%4*90)
+  else if(t==='P')model('assets/models/pressurePlate01.glb',icePos,0,PLATE_CLIP)
+  else if(t==='N')slab(icePos,snowModel,SNOW_MODELS)
+  else if(ARROW_DIR[t]){
+    const d=DIR_DELTA[ARROW_DIR[t]]
+    model('assets/models/arrowPlate01.glb',icePos,Math.atan2(d.x,-d.y)*180/Math.PI+ARROW_MODEL_YAW,'ArrowPlateIdle')
+  }else if(FAN_DIR[t]){
+    const d=DIR_DELTA[FAN_DIR[t]]
+    model('assets/models/WindCube01.glb',tileCentre(p,level,FLOOR_TOP),Math.atan2(d.x,-d.y)*180/Math.PI,'WindCubeIdle')
+  }
+  return out
+}
+
+function buildLevel(level: Level, index: number, communityId: string | null = null) {
+  if(editor.open){buildEditorBoard(level,index);return}
+  clearLevel()
+  clearFx()
+  active = { level, index, communityId }
+  const r=makeRuntime(level)
   rt = r
   levelGen++
 
@@ -544,16 +610,17 @@ function buildLevel(level: Level, index: number, communityId: string | null = nu
 
   buildUnderside(r)
   buildEntrance(r)
-  buildPerimeter(r) // after the annexes, which leave their gaps in it
-  // the cave around the game, sized to this level (the clear space inside is the level plus a gap, so corners never touch the slab):
-  // walls, its own ceiling, and glowing crystals on the walls
+  buildPerimeter(r)
   const ring = ringAround({ x: ORIGIN.x, z: ORIGIN.z }, (level.width * TILE) / 2, (level.height * TILE) / 2, WALL_GAP)
-  r.entities.push(...buildWallRing(ring, index + 7), ...buildCeiling(ring), ...buildCrystals(ring, index + 7))
-  if (editor.open) {
-    buildGrid(r)
-    buildPicks(r)
-  }
+  r.ceiling=buildCeiling(ring)
+  r.entities.push(...buildWallRing(ring, index + 7),...r.ceiling,...buildCrystals(ring, index + 7))
+  setLevelCeilingVisible(!topDownView.on)
+  resetLevelSession(level,index,communityId)
+  refreshPlates(false)
+  startWind(rt.fans.filter((f) => f.len >= 1), FLOOR_TOP + 1)
+}
 
+function resetLevelSession(level:Level,index:number,communityId:string|null=null){
   session.inLobby = false
   session.communityLevelId = communityId
   session.unlocked = false
@@ -564,6 +631,8 @@ function buildLevel(level: Level, index: number, communityId: string | null = nu
   session.levelIndex = index
   session.name = level.name
   session.code = levelCode(level)
+  if (!editor.open && index < 0 && communityId===null) resetTestProof(session.code)
+  else if (!editor.open) cancelTestRun()
   session.moves = 0
   session.startedAt = 0
   session.finishedAt = 0
@@ -577,8 +646,32 @@ function buildLevel(level: Level, index: number, communityId: string | null = nu
   pushEffort.active = false
   pushEffort.progress = 0
   pushEffort.blockIndex = -1
-  refreshPlates(false)
-  startWind(rt.fans.filter((f) => f.len >= 1), FLOOR_TOP + 1)
+}
+
+/** Hide only the roof, never the puzzle, while a virtual camera looks down. */
+export function setLevelCeilingVisible(visible:boolean) {
+  for(const e of rt?.ceiling??[]) VisibilityComponent.createOrReplace(e,{visible})
+}
+
+/** The visual board frame is below the actual tile surfaces and has no collisions. */
+function buildEditorFrame(r:Runtime) {
+  const s=editorBoardScale(r.level.width,r.level.height),w=r.level.width*TILE*s,d=r.level.height*TILE*s
+  // A local unlit stage hides the lit cave floor and any scenery underneath
+  // the mobile editor. Keep it inside the scene; the full-screen UI matte
+  // covers the remaining camera view beyond the parcel boundaries.
+  if(mobile()){
+    const stage=engine.addEntity()
+    Transform.create(stage,{position:Vector3.create(ORIGIN.x,FLOOR_TOP-3,ORIGIN.z),scale:Vector3.create(128,.1,128)})
+    MeshRenderer.setBox(stage)
+    Material.setBasicMaterial(stage,{diffuseColor:Color4.Black(),castShadows:false})
+    r.entities.push(stage)
+  }
+  const navy=Color4.create(.055,.095,.15,1), rim=Color4.create(.20,.34,.48,1)
+  box(r,Vector3.create(ORIGIN.x,FLOOR_TOP-1.85*s,ORIGIN.z),Vector3.create(w+1.1*s,1.5*s,d+1.1*s),navy,false)
+  for(const side of [-1,1]){
+    box(r,Vector3.create(ORIGIN.x+side*(w/2+.28*s),FLOOR_TOP-.83*s,ORIGIN.z),Vector3.create(.46*s,.3*s,d+1.02*s),rim,false)
+    box(r,Vector3.create(ORIGIN.x,FLOOR_TOP-.83*s,ORIGIN.z+side*(d/2+.28*s)),Vector3.create(w,.3*s,.46*s),rim,false)
+  }
 }
 
 /** The level floats, so hang a tapering mass of rock under it (a stepped inverted pyramid with a few spikes). */
@@ -621,140 +714,6 @@ function buildUnderside(r: Runtime) {
     const rz = (d / 2) * 0.82 * (0.7 + 0.3 * Math.abs(Math.cos(i * 1.7)))
     const len = 2.5 + 3 * Math.abs(Math.sin(i * 3.1))
     box(r, Vector3.create(ORIGIN.x + Math.cos(a) * rx, ELEV - 1.5 - len / 2, ORIGIN.z + Math.sin(a) * rz), Vector3.create(1, len, 1), ISLAND_LIGHT, false, { roughness: 0.9 })
-  }
-}
-
-/** Called when a cell is clicked in the 3D view while editing. Set by editor.ts (world must not import the editor). */
-const pickCells = new Map<Entity, { x: number; y: number }>()
-export const pickedCell = (e: Entity) => pickCells.get(e) ?? null
-
-const TOOL_LABEL: Record<string, string> = { '.': 'Ice', '#': 'Step', O: 'Hole', F: 'Pit', E: 'Exit', P: 'Plate', S: 'Cube', B: 'Block', '@': 'Start', N: 'Snow', '^': 'Arrow', '>': 'Arrow', v: 'Arrow', '<': 'Arrow', u: 'Fan', r: 'Fan', d: 'Fan', l: 'Fan' }
-let placeHint = 'Place'
-/** The tooltip on every cell names the selected item; on desktop it also lists the keys. */
-export function setPlaceHint(tool: string) {
-  const name = TOOL_LABEL[tool] ?? tool
-  placeHint = mobile() ? `Place ${name}` : `Place ${name}   (F: erase,  E: next item)`
-  if (!rt) return
-  for (const e of rt.picks) {
-    const ev = PointerEvents.getMutableOrNull(e)
-    const down = ev?.pointerEvents.find((p) => p.eventType === PointerEventType.PET_DOWN && p.eventInfo?.button === InputAction.IA_POINTER)
-    if (down?.eventInfo) down.eventInfo.hoverText = placeHint
-  }
-}
-
-let cellClick: ((x: number, y: number) => void) | null = null
-export const setCellClickHandler = (fn: (x: number, y: number) => void) => (cellClick = fn)
-
-/** Called with the cell under the cursor while editing, or (-1, -1) when it leaves every cell. */
-let cellHover: ((x: number, y: number) => void) | null = null
-export const setCellHoverHandler = (fn: (x: number, y: number) => void) => (cellHover = fn)
-
-// ---- Editor cursor: a highlight on the tile you are aiming at and a see-through preview of the selected item ----
-let cursorEnts: Entity[] = []
-
-export function hideCursor() {
-  for (const e of cursorEnts) engine.removeEntity(e)
-  cursorEnts = []
-}
-
-// what the preview looks like per tile character: [height above the ice, colour]
-const GHOST: Record<string, [number, Color4]> = {
-  '.': [0.12, ICE_A],
-  '#': [STEP_HEIGHT, STEP],
-  O: [0.08, PIT],
-  F: [0.14, PIT_LIP],
-  E: [STEP_HEIGHT, DOOR_RUNE],
-  P: [0.1, PLATE_OFF],
-  S: [BLOCK_SIZE, STATIC],
-  B: [BLOCK_SIZE, MOVABLE],
-  '@': [0.1, PLATE_ON],
-  N: [0.22, SNOW],
-  '^': [0.1, ARROW],
-  '>': [0.1, ARROW],
-  v: [0.1, ARROW],
-  '<': [0.1, ARROW],
-  u: [1.6, FAN_BODY],
-  r: [1.6, FAN_BODY],
-  d: [1.6, FAN_BODY],
-  l: [1.6, FAN_BODY]
-}
-
-/** Move the cursor to cell (x, y) showing `tool`. Pass x < 0 to hide it. */
-export function updateCursor(x: number, y: number, tool: string) {
-  hideCursor()
-  if (!rt || !editor.open || x < 0 || y < 0 || x >= rt.level.width || y >= rt.level.height) return
-  const [h, color] = GHOST[tool] ?? [0.1, ICE_A]
-  const c = tileCentre({ x, y }, rt.level, 0)
-  const make = (pos: Vector3, size: Vector3, col: Color4, alpha: number, glow: number) => {
-    const e = engine.addEntity()
-    Transform.create(e, { position: pos, scale: size })
-    MeshRenderer.setBox(e)
-    Material.setPbrMaterial(e, {
-      albedoColor: Color4.create(col.r, col.g, col.b, alpha),
-      emissiveColor: Color3.create(col.r, col.g, col.b),
-      emissiveIntensity: glow,
-      roughness: 0.5,
-      transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND
-    })
-    cursorEnts.push(e)
-  }
-  // a bright frame-like slab on the tile top, then the preview of the item standing on it
-  const top = tool === '#' ? ELEV + FLOOR_THICK : FLOOR_TOP
-  // the tile you are aiming at: a low yellow frame around it (no column, no fill, so the tile stays readable)
-  const edge = 0.1
-  const eh = 0.3
-  const ey = FLOOR_TOP + eh / 2
-  make(Vector3.create(c.x, ey, c.z - TILE / 2 + edge / 2), Vector3.create(TILE, eh, edge), AIM, 1, 3)
-  make(Vector3.create(c.x, ey, c.z + TILE / 2 - edge / 2), Vector3.create(TILE, eh, edge), AIM, 1, 3)
-  make(Vector3.create(c.x - TILE / 2 + edge / 2, ey, c.z), Vector3.create(edge, eh, TILE - 2 * edge), AIM, 1, 3)
-  make(Vector3.create(c.x + TILE / 2 - edge / 2, ey, c.z), Vector3.create(edge, eh, TILE - 2 * edge), AIM, 1, 3)
-  make(Vector3.create(c.x, top + h / 2, c.z), Vector3.create(TILE * 0.96, h, TILE * 0.96), color, 0.5, 0.6)
-}
-
-const AIM = Color4.create(1, 0.85, 0.2, 1) // the aimed-at tile in the editor
-const GRID_LINE = Color4.create(0.3, 0.75, 1, 1)
-
-/** Thin lines along every tile edge, so the grid you are building on is visible in the world (editor only). */
-function buildGrid(r: Runtime) {
-  const l = r.level
-  const y = FLOOR_TOP + STEP_HEIGHT + 0.03
-  const x0 = ORIGIN.x - (l.width * TILE) / 2
-  const z0 = ORIGIN.z - (l.height * TILE) / 2
-  for (let i = 0; i <= l.width; i++) {
-    box(r, Vector3.create(x0 + i * TILE, y, ORIGIN.z), Vector3.create(0.07, 0.03, l.height * TILE), GRID_LINE, false, { glow: 0.9, roughness: 0.5 })
-  }
-  for (let j = 0; j <= l.height; j++) {
-    box(r, Vector3.create(ORIGIN.x, y, z0 + j * TILE), Vector3.create(l.width * TILE, 0.03, 0.07), GRID_LINE, false, { glow: 0.9, roughness: 0.5 })
-  }
-}
-
-/** One invisible, pointer-only collider per cell, as tall as what is drawn there, so a click lands on the right tile. */
-function buildPicks(r: Runtime) {
-  const level = r.level
-  const blockCells = new Set(level.blocks.map((b) => `${b.x},${b.y}`))
-  for (let y = 0; y < level.height; y++) {
-    for (let x = 0; x < level.width; x++) {
-      const t = level.tiles[y][x]
-      let top = FLOOR_TOP + 0.1
-      if (t === '#') top = FLOOR_TOP + STEP_HEIGHT
-      else if (t === 'E') top = FLOOR_TOP + STEP_HEIGHT
-      else if (t === 'S' || blockCells.has(`${x},${y}`)) top = FLOOR_TOP + BLOCK_SIZE
-      else if (FAN_DIR[t]) top = FLOOR_TOP + 1.6
-      const h = top - ELEV
-      const e = engine.addEntity()
-      Transform.create(e, { position: Vector3.create(tileX(x, level), ELEV + h / 2, tileZ(y, level)), scale: Vector3.create(TILE, h, TILE) })
-      MeshCollider.setBox(e, ColliderLayer.CL_POINTER)
-      pointerEventsSystem.onPointerDown({ entity: e, opts: { button: InputAction.IA_POINTER, hoverText: placeHint, maxDistance: 120 } }, () => cellClick?.(x, y))
-      // the erase action (F on desktop, the eraser button on a phone) is advertised on every cell, so the client sends it and we know which cell was aimed at
-      PointerEvents.getMutable(e).pointerEvents.push({
-        eventType: PointerEventType.PET_DOWN,
-        eventInfo: { button: InputAction.IA_SECONDARY, maxDistance: 120, showFeedback: false } // no second line in the hover hint
-      })
-      pickCells.set(e, { x, y })
-      pointerEventsSystem.onPointerHoverEnter({ entity: e, opts: { maxDistance: 120 } }, () => cellHover?.(x, y))
-      pointerEventsSystem.onPointerHoverLeave({ entity: e, opts: { maxDistance: 120 } }, () => cellHover?.(-1, -1))
-      r.picks.push(e)
-    }
   }
 }
 
@@ -1046,6 +1005,21 @@ function planFrom(r: Runtime): Pt {
   return l.start
 }
 
+/** Recalculate the path only when a block moves or the player changes tile. */
+let exitReachCache:{state:GameState;player:Pt;reachable:boolean}|null=null
+function exitReachable(r:Runtime):boolean {
+  if(!r.door)return true
+  const player=planFrom(r)
+  if(exitReachCache?.state===r.state&&exitReachCache.player.x===player.x&&exitReachCache.player.y===player.y)return exitReachCache.reachable
+  const reachable=canReachExit(r.state,player)
+  exitReachCache={state:r.state,player,reachable}
+  return reachable
+}
+/** Covered plates do not end a door puzzle if its exit is still blocked. */
+function pushesLocked(r:Runtime):boolean {
+  return session.unlocked && exitReachable(r)
+}
+
 /** The next push the solver recommends from where things stand now (the hint uses it). */
 export type PushPlan =
   | { kind: 'push'; blockIndex: number; block: Pt; dir: Dir; stand: Pt; pushes: number }
@@ -1072,7 +1046,7 @@ export function planNextPush(limit = 60_000): PushPlan {
 
 /** Ask the solver for the next push from where things stand now, and mark it in the world. */
 export function showHint() {
-  if (!rt || rt.slide || session.unlocked) return
+  if (!rt || rt.slide || pushesLocked(rt)) return
   clearHint()
   const say = (text: string) => {
     session.hintText = text
@@ -1157,6 +1131,7 @@ export function loadLevel(index: number) {
 
 /** Restore the lobby inside an already running transition (community entry/exit also uses it). */
 export function resetToLobby() {
+  cancelTestRun()
   clearLevel()
   clearFx()
   session.inLobby = true
@@ -1220,6 +1195,7 @@ function startPush(index: number, dir: Dir) {
     rt.cooldown = PUSH_COOLDOWN
     return
   }
+  if (!editor.open && session.levelIndex < 0 && session.communityLevelId===null) recordTestPush(session.code,index,dir,res.fell)
   if (rt.bounce && rt.bounce.index === index) endBounce() // pushed again before it finished settling
   const from = Transform.get(rt.blocks[index]).position
   const pts = [Vector3.clone(from), ...res.path.map((p) => tileCentre(p, rt!.level, FLOOR_TOP + BLOCK_SIZE / 2))]
@@ -1400,16 +1376,29 @@ function finishSlide(after: GameState, bounce: boolean) {
     rt.bounce = { index: s.index, t: 0, dx, dz, bx: s.to.x, bz: s.to.z }
   }
   refreshPlates(true)
-  if (isSolved(rt.state) && !session.unlocked && !session.solved) {
-    session.unlocked = true
-    // the clock stops on the last block, not when the player reaches the exit door
-    session.finishedAt = Date.now()
-    if (rt.door) {
-      // every plate is covered: the door opens and the player walks through it to finish
-      rt.door.target = true
-      plateOn(rt.door.cx, FLOOR_TOP, rt.door.cz)
-    } else {
-      completeLevel()
+  if(session.solved)return
+  const covered=isSolved(rt.state)
+  if(covered){
+    if(!session.unlocked){
+      session.unlocked=true
+      if(rt.door){
+        rt.door.target=true
+        plateOn(rt.door.cx,FLOOR_TOP,rt.door.cz)
+      }else completeLevel()
+    }
+    // If an extra push is needed to clear the exit, the clock keeps running.
+    if(pushesLocked(rt))session.finishedAt ||= Date.now()
+    else session.finishedAt=0
+  }else if(session.unlocked){
+    session.unlocked=false
+    session.finishedAt=0
+    const d=rt.door
+    if(d){
+      d.target=false;d.started=false;d.t=0;d.open=0
+      exitGlow(d.entity,0)
+      if(!MeshCollider.has(d.gate))MeshCollider.setBox(d.gate,ColliderLayer.CL_PHYSICS)
+      const anim=Animator.getMutable(d.entity).states[0]
+      anim.playing=true;anim.speed=0;anim.shouldReset=true
     }
   }
 }
@@ -1431,13 +1420,13 @@ let stuckJob: { it: Generator<void, Solution, void>; state: GameState; gen: numb
 /** `after` is the state the push leads to; the player then stands on `blockWasAt`, where the pushed block was. */
 function startStuckCheck(after: GameState, blockWasAt: Pt) {
   session.stuck = false
-  stuckJob = isSolved(after) ? null : { it: solveSteps(after, blockWasAt, STUCK_SEARCH_LIMIT), state: after, gen: levelGen, result: null }
+  stuckJob = isSolved(after) && canReachExit(after,blockWasAt) ? null : { it: solveSteps(after, blockWasAt, STUCK_SEARCH_LIMIT), state: after, gen: levelGen, result: null }
 }
 
 function stuckSystem() {
   const job = stuckJob
   if (!job) return
-  if (!rt || job.gen !== levelGen || session.unlocked || session.solved) {
+  if (!rt || job.gen !== levelGen || pushesLocked(rt) || session.solved) {
     stuckJob = null
     return
   }
@@ -1464,6 +1453,7 @@ function completeLevel() {
   session.completedAt = Date.now()
   if (!session.finishedAt) session.finishedAt = session.completedAt // levels finished without covering a plate (e.g. tests)
   const ms = session.finishedAt - session.startedAt
+  if (session.levelIndex < 0 && session.communityLevelId===null) finishTestProof(session.code)
   if (session.levelIndex >= 0) {
     const pr = progress[session.levelIndex]
     // the same score the server will record (it scores the reported moves and time with score.ts too)
@@ -1577,7 +1567,7 @@ function pushSystem(dt: number) {
   if (rt.cooldown > 0) rt.cooldown -= dt // also in the top-down view: its pushes wait for the same cooldown
   if (topDownView.on) return noPrompt() // pushes come from the top-down controls, the hidden avatar does nothing
   if (editor.open) return noPrompt() // E belongs to the editor's tool switch there
-  if (session.solved || session.unlocked || rt.resetIn > 0) {
+  if (session.solved || pushesLocked(rt) || rt.resetIn > 0) {
     if (charge) endCharge('cancel')
     return noPrompt()
   }
@@ -1669,6 +1659,7 @@ function playerFallSystem(dt: number) {
   if (!rt) return
   if (editor.open) {
     rt.resetIn = 0 // no level restart while editing: just put the player back on the level
+    if (topDownView.on) return // editing from above: the avatar is parked (in the lobby) and hidden
     if (editorRescueIn > 0) editorRescueIn -= dt
     if (editorRescueIn <= 0 && Transform.has(engine.PlayerEntity)) {
       const p = Transform.get(engine.PlayerEntity).position
@@ -1729,14 +1720,16 @@ export function playView() {
     state: rt.state,
     blocks: rt.blocks.map((e) => Transform.get(e).position),
     // a push cannot start now: a block is moving or settling, the level is over, or it is about to reset
-    busy: !!rt.slide || rt.cooldown > 0 || session.solved || session.unlocked || rt.resetIn > 0,
+    busy: !!rt.slide || rt.cooldown > 0 || session.solved || pushesLocked(rt) || rt.resetIn > 0,
+    sliding:!!rt.slide,
+    exitReachable:session.unlocked&&!rt.slide&&exitReachable(rt),
     door: rt.door ? rt.door.open : -1 // how far the exit door has opened (0 - 1), -1 = no door
   }
 }
 
 /** Push block `index` the way `dir` from the top-down controls. False if it could not start. */
 export function pushFromTopDown(index: number, dir: Dir): boolean {
-  if (!rt || rt.slide || rt.cooldown > 0 || session.solved || session.unlocked || rt.resetIn > 0) return false
+  if (!rt || rt.slide || rt.cooldown > 0 || session.solved || pushesLocked(rt) || rt.resetIn > 0) return false
   if (!push(rt.state, index, dir).moved) return false
   startPush(index, dir)
   return true
@@ -1748,7 +1741,10 @@ export function completeFromTopDown() {
 }
 
 /** Level geometry for placing the top-down camera and projecting tiles to the screen. */
-export const levelGeometry = () => ({ origin: ORIGIN, tile: TILE, floorTop: FLOOR_TOP, blockSize: BLOCK_SIZE })
+export const levelGeometry = () => {
+  const scale=editor.open&&rt?.editorCanvas?editorBoardScale(rt.level.width,rt.level.height):1
+  return { origin: ORIGIN, tile: TILE*scale, floorTop: FLOOR_TOP, blockSize: BLOCK_SIZE*scale }
+}
 
 /** The tile the avatar stands on, if it is one the player can stand on inside the level. */
 export function avatarTile(): Pt | null {

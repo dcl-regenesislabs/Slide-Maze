@@ -4,10 +4,12 @@
 
 import { setupCommunityServer } from './community'
 import { Storage } from '@dcl/sdk/server'
-import { parseLevel } from '../game/grid'
+import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
 import { LEVELS } from '../game/levels'
 import { levelPar, levelScore } from '../game/score'
+import { setupPublicationServer } from './publication'
+import { levelBudget } from '../shared/levelBudget'
 import { cleanName, shortAddress } from '../shared/names'
 import { LEADERBOARD_SENT, LEADERBOARD_SIZE, MAX_LEVEL_SIZE, MAX_NAME_LENGTH, MAX_SAVED_LEVELS, room } from '../shared/messages'
 
@@ -19,6 +21,9 @@ interface SavedLevel {
 }
 
 const KEY = 'levels'
+
+// Old mutable registry keys are cleaned up when deleting an old draft.
+const userLevelKey = (address:string,id:string) => `ulevel:${address.toLowerCase()}:${id}`
 const PROGRESS_KEY = 'progress'
 const TUTORIAL_KEY = 'tutorialSeen' // '1' once the player has closed How to play
 const LANG_KEY = 'uiLanguage' // '0' / '1' / '2': the UI language picked on desktop (src/i18n LANGS order)
@@ -144,6 +149,7 @@ function reply(address: string, ok: boolean, message: string) {
 
 export function initServer() {
   console.log('[SERVER] Slide Maze server up')
+  setupPublicationServer()
   setupCommunityServer()
 
   // Sent once when a player connects: their progress, and their place on the board (which also brings players who
@@ -219,8 +225,10 @@ export function initServer() {
     if (!context) return
     const address = context.from
     const name = data.name.trim().slice(0, MAX_NAME_LENGTH) || 'Untitled'
+    let level: Level
     try {
-      const level = parseLevel(name, decodeLevelCode(data.code))
+      level = parseLevel(name, decodeLevelCode(data.code), true)
+      if (!levelBudget(level.rows).ok) throw new Error('Level exceeds the model budget')
       if (level.width > MAX_LEVEL_SIZE || level.height > MAX_LEVEL_SIZE) throw new Error(`levels can be at most ${MAX_LEVEL_SIZE}x${MAX_LEVEL_SIZE}`)
     } catch (e) {
       reply(address, false, `Not a valid level: ${(e as Error).message}`)
@@ -237,7 +245,8 @@ export function initServer() {
       reply(address, false, 'Could not save right now. Try again in a moment.')
       return
     }
-    reply(address, true, existing >= 0 ? `Updated "${name}".` : `Saved "${name}".`)
+    const what = existing >= 0 ? `Updated "${name}"` : `Saved "${name}"`
+    reply(address, true, `${what} as a private draft.`)
     sendList(address, list)
   })
 
@@ -248,6 +257,7 @@ export function initServer() {
       reply(context.from, false, 'Could not delete right now. Try again in a moment.')
       return
     }
+    await Storage.delete(userLevelKey(context.from, data.id)).catch(() => false)
     sendList(context.from, list)
   })
 

@@ -8,6 +8,15 @@ const FLIP_Y: Record<string, string> = { '^': 'v', v: '^', u: 'd', d: 'u' }
 const toCells = (rows: string[]) => rows.map((r) => r.split(''))
 const fromCells = (cells: string[][]) => cells.map((r) => r.join(''))
 
+/** Cells whose visual entities need to be refreshed. With a blank previous
+ * grid every cell is returned; ordinary paint operations touch only their edit. */
+export function changedEditorCells(previous:string[],next:string[]) {
+  const out:{x:number;y:number}[]=[]
+  for(let y=0;y<next.length;y++)for(let x=0;x<next[y].length;x++)
+    if(previous[y]?.[x]!==next[y][x])out.push({x,y})
+  return out
+}
+
 /** Replace the connected region (4-neighbour) of identical tiles around (x, y) with `ch`. */
 export function floodFill(rows: string[], x: number, y: number, ch: string): string[] {
   const cells = toCells(rows)

@@ -55,7 +55,6 @@ export function setupHud() {
   let jumpHidden: boolean | null = null
   let joystickHidden: boolean | null = null
   let pushShown: boolean | null = null
-  const eraserIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/icon-eraser.png' } } }
   const pushIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/revamp/tutorial/block_button.png' } } } // tight square crop, so the cube fills the button
   // A player's first visit gets Juno's welcome and the level 1 cinematic (game/intro.ts decides when). The animated How to
   // play panel stays in the Options menu.
@@ -85,12 +84,13 @@ export function setupHud() {
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = session.communityOpen || options.open || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
+    const panelOpen = session.communityOpen || options.open || editor.panelOpen || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
     // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
     session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 
     // --- phone touch controls ---
-    const want = !session.communityOpen && (editor.open || session.inLobby)
+    // No world-aiming controls in the community selector or top-down editor.
+    const want = !session.communityOpen && ((editor.open && !topDownView.on) || session.inLobby)
     // the top-down view has no avatar to move: no joystick, no jump
     const hideJump = panelOpen || topDownView.on
     const hideJoystick = topDownView.on || session.communityOpen
@@ -104,11 +104,11 @@ export function setupHud() {
     aiming = want
     erasing = editor.open
     jumpHidden = hideJump
-    // Hand = IA_POINTER (place), eraser = IA_SECONDARY (the same action as F on desktop). The joystick and Jump stay.
+    // Hand = IA_POINTER (place). The joystick and Jump stay.
     TouchScreenControls.createOrReplace(engine.RootEntity, {
       touchInputs: [
         { inputAction: InputAction.IA_POINTER, hide: !want },
-        { inputAction: InputAction.IA_SECONDARY, hide: !editor.open, icon: eraserIcon },
+        { inputAction: InputAction.IA_SECONDARY, hide: true },
         { inputAction: InputAction.IA_JUMP, hide: hideJump, ...(canPush ? { icon: pushIcon } : {}) },
         { inputAction: InputAction.IA_PRIMARY, hide: true },
         { inputAction: InputAction.IA_ACTION_3, hide: true },
@@ -139,13 +139,21 @@ export function setupHud() {
   setupTopDownOverlay()
   // Phones play in a fixed morning sky (09:00). Applied once, as soon as the platform lookup answers.
   let skySet = false
+  let thirdPersonArea: ReturnType<typeof engine.addEntity> | null=null
   engine.addSystem(() => {
-    if (skySet || !mobile()) return
-    skySet = true
-    SkyboxTime.createOrReplace(engine.RootEntity, { fixedTime: 32400 })
-    // ...and the camera stays third person: a box over the whole 8x8-parcel scene (128 m) forces it.
-    const cam = engine.addEntity()
-    Transform.create(cam, { position: Vector3.create(64, 60, 64) })
-    CameraModeArea.create(cam, { area: Vector3.create(128, 120, 128), mode: CameraType.CT_THIRD_PERSON })
+    if(!mobile())return
+    if(!skySet){
+      skySet=true
+      SkyboxTime.createOrReplace(engine.RootEntity,{fixedTime:32400})
+    }
+    // Only force third person during avatar gameplay. A virtual top-down camera
+    // must not be overridden by a CameraModeArea while editing or playtesting.
+    if(!topDownView.on&&!editor.open&&!session.communityOpen&&thirdPersonArea===null){
+      thirdPersonArea=engine.addEntity()
+      Transform.create(thirdPersonArea,{position:Vector3.create(64,60,64)})
+      CameraModeArea.create(thirdPersonArea,{area:Vector3.create(128,120,128),mode:CameraType.CT_THIRD_PERSON})
+    }else if((topDownView.on||editor.open||session.communityOpen)&&thirdPersonArea!==null){
+      engine.removeEntity(thirdPersonArea);thirdPersonArea=null
+    }
   })
 }

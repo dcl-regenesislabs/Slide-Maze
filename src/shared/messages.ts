@@ -7,7 +7,8 @@ import { registerMessages } from '@dcl/sdk/network'
 export const Messages = {
   // client -> server
   requestLevels: Schemas.Map({ v: Schemas.Int }),
-  saveLevel: Schemas.Map({ name: Schemas.String, code: Schemas.String }),
+  saveLevel: Schemas.Map({ name: Schemas.String, code: Schemas.String, author: Schemas.String }), // author: display name, kept with the shared copy
+  publishLevel: Schemas.Map({ request: Schemas.Int, name: Schemas.String, code: Schemas.String, proof: Schemas.String, author: Schemas.String }),
   deleteLevel: Schemas.Map({ id: Schemas.String }),
   getLevel: Schemas.Map({ id: Schemas.String }),
   requestProgress: Schemas.Map({ name: Schemas.String }), // name: shown on the leaderboard
@@ -23,6 +24,7 @@ export const Messages = {
   levelList: Schemas.Map({ json: Schemas.String }),
   levelData: Schemas.Map({ id: Schemas.String, name: Schemas.String, code: Schemas.String }),
   saveResult: Schemas.Map({ ok: Schemas.Boolean, message: Schemas.String }),
+  publishLevelResult: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, id: Schemas.String, name: Schemas.String, error: Schemas.String }),
   progressData: Schemas.Map({ json: Schemas.String }), // { "<level index>": { m: best moves, t: best time ms, s: best points } }
   leaderboardData: Schemas.Map({ json: Schemas.String }), // { top: [{ n: name, s: points }], rank: 1-based or 0 }
   // sent with the progress: has this player seen How to play, and the UI language they picked (-1 = never picked)

@@ -1,0 +1,291 @@
+<style>
+  #sm-editor-concept { color:#eaf7ff; font-family:system-ui,-apple-system,sans-serif; }
+  #sm-editor-concept .concept-stage { --ink:#0b1530; --amber:#ffbf42; --blue:#3478d3; --cyan:#51cdef; background:radial-gradient(ellipse at 48% 45%,#253d54 0%,#132337 40%,#0b1323 76%); border:1px solid #2e4863; border-radius:12px; overflow:hidden; position:relative; display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:12px; padding:14px; height:534px; box-sizing:border-box; }
+  #sm-editor-concept .concept-stage.phone { height:470px; padding:12px 30px 16px; gap:9px; }
+  #sm-editor-concept .editor-header { display:flex; align-items:center; justify-content:space-between; gap:9px; min-height:49px; }
+  #sm-editor-concept .native-area { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+  #sm-editor-concept .native-avatar { width:33px; height:33px; border:2px solid #ece1ff; background:#9964bd; border-radius:50%; display:grid; place-items:center; color:#fff; }
+  #sm-editor-concept .native-avatar svg { width:17px; height:17px; }
+  #sm-editor-concept .native-controls { color:#bfafdc; display:flex; gap:5px; }
+  #sm-editor-concept .native-controls span { display:grid; place-items:center; width:25px; height:25px; border:1px solid #5f527e; border-radius:50%; background:#291d3d; }
+  #sm-editor-concept .native-controls svg { width:12px; height:12px; }
+  #sm-editor-concept .workspace-title { display:flex; align-items:center; gap:7px; flex:1; min-width:0; justify-content:center; }
+  #sm-editor-concept .workspace-title strong { color:var(--amber); text-shadow:0 2px #07162d; font-size:20px; font-weight:900; letter-spacing:.6px; white-space:nowrap; }
+  #sm-editor-concept .workspace-title small { display:block; font-size:11px; color:#bad8f0; line-height:1.25; white-space:nowrap; }
+  #sm-editor-concept .actions { display:flex; align-items:center; gap:7px; flex:0 0 auto; }
+  #sm-editor-concept button { font:inherit; }
+  #sm-editor-concept .pill { color:#fff; font-weight:800; font-size:12px; text-shadow:0 1px 2px #08172b; border:2px solid var(--ink); border-radius:13px; padding:7px 12px; min-height:34px; background:linear-gradient(#9feaff 0%,#52d0ee 18%,#199ecb 91%); box-shadow:0 4px 0 #08142d; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; }
+  #sm-editor-concept .pill svg { width:14px; height:14px; flex-shrink:0; }
+  #sm-editor-concept .pill.primary { background:linear-gradient(#ffdc87 0%,#ffba62 16%,#ff841c 92%); }
+  #sm-editor-concept .pill.muted { background:linear-gradient(#657d90,#3f536d); color:#b9c9d5; box-shadow:0 3px 0 #08142d; }
+  #sm-editor-concept .pill[aria-pressed="true"] { border-color:var(--amber); box-shadow:0 3px 0 #07182d; }
+  #sm-editor-concept .pill:disabled { background:linear-gradient(#889ba5,#657683); color:#d0dce6; opacity:1; }
+  #sm-editor-concept .workspace { min-height:0; display:grid; grid-template-columns:1fr 170px; gap:14px; position:relative; }
+  #sm-editor-concept .phone .workspace { grid-template-columns:1fr; }
+  #sm-editor-concept .board-area { position:relative; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; container-type:size; }
+  #sm-editor-concept .board-stack { width:min(92cqw,92cqh); aspect-ratio:1; padding:10px; box-sizing:border-box; border-radius:10px; background:linear-gradient(145deg,#506b89,#223a58 32%,#18293f); border:2px solid #87a3b6; box-shadow:0 10px 0 #111e32, 0 12px 30px #050d1b; }
+  #sm-editor-concept .tile-grid { height:100%; width:100%; box-sizing:border-box; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:repeat(7,minmax(0,1fr)); gap:2px; background:#132c42; border:2px solid #729fb6; }
+  #sm-editor-concept .tile { min-width:0; min-height:0; position:relative; border:1px solid #a9dbe8; border-radius:2px; padding:0; display:grid; place-items:center; background:linear-gradient(145deg,#7bd9e9,#2c99ba 45%,#65c7dd 57%,#40a7c2); color:#172e49; box-shadow:inset 0 0 0 2px #bee6ea80; font-weight:800; overflow:hidden; }
+  #sm-editor-concept .tile:hover { outline:2px solid var(--amber); z-index:2; }
+  #sm-editor-concept .tile.selected { outline:3px solid var(--amber); z-index:3; }
+  #sm-editor-concept .tile.rectangle-anchor { outline:3px solid #7eeaff; z-index:3; }
+  #sm-editor-concept .tile[data-kind="step"] { border-color:#8492aa; background:repeating-linear-gradient(0deg,#253853 0 2px,#496180 2px 13px,#344761 13px 15px); box-shadow:inset 0 0 0 2px #132946; }
+  #sm-editor-concept .tile[data-kind="hole"] { border-color:#314a63; background:#060c18; box-shadow:inset 0 0 0 2px #13283a; }
+  #sm-editor-concept .tile[data-kind="pit"] { background:#19394a; border-color:#76bed5; box-shadow:inset 0 0 0 7px #102233; }
+  #sm-editor-concept .tile[data-kind="block"]::before,.sm-editor-block-icon { content:""; width:72%; height:72%; border-radius:6px; background:linear-gradient(135deg,#f4b45c,#ba4b0e); border:2px solid #ffce78; box-shadow:inset 0 0 0 3px #b96b2a,0 4px 0 #713615; }
+  #sm-editor-concept .tile[data-kind="plate"]::before { content:""; width:61%; height:61%; border:3px solid #d88831; background:radial-gradient(#ffe694,#efa63c,#c17b2c); transform:rotate(45deg); border-radius:5px; box-shadow:0 0 0 1px #714222; }
+  #sm-editor-concept .tile[data-kind="cube"]::before { content:""; width:74%; height:74%; border:2px solid #a5f4ff; border-radius:5px; background:linear-gradient(135deg,#b6e8ef,#5d9fba); box-shadow:0 4px 0 #36718d; }
+  #sm-editor-concept .tile[data-kind="start"]::before { content:""; width:48%; height:48%; border:3px solid white; border-radius:50%; background:#42bda1; box-shadow:0 0 0 2px #25977c; }
+  #sm-editor-concept .tile[data-kind="exit"]::before { content:""; width:58%; height:62%; background:#284962; border:3px double #a3e8f1; border-radius:5px 5px 1px 1px; }
+  #sm-editor-concept .tile[data-kind="snow"] { background:radial-gradient(ellipse,#f2fcff 12%,#e1f2f5 42%,#9ed2e2 72%); }
+  #sm-editor-concept .tile[data-kind="arrow"]::before { content:"↑"; font-size:24px; color:#235478; text-shadow:0 1px white; }
+  #sm-editor-concept .tile[data-kind="fan"]::before { content:"✣"; font-size:25px; color:#153d55; }
+  #sm-editor-concept .tile[data-kind="arrow"]::before,#sm-editor-concept .tile[data-kind="fan"]::before { transform:rotate(var(--rotation,0deg)); }
+  #sm-editor-concept .board-caption { position:absolute; left:7px; top:4px; font-size:11px; color:#c6dcef; display:flex; gap:6px; align-items:center; }
+  #sm-editor-concept .zoom { position:absolute; left:6px; bottom:5px; display:flex; flex-direction:column; gap:6px; }
+  #sm-editor-concept .zoom .pill { width:34px; padding:0; font-size:15px; min-height:32px; }
+  #sm-editor-concept .inspector { border-radius:12px; border:2px solid #122140; background:linear-gradient(145deg,#3479d3,#274a9f); box-shadow:0 5px 0 #091730; padding:10px; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  #sm-editor-concept .inspector-label { color:#c6e4f9; text-transform:uppercase; font-size:10px; font-weight:800; letter-spacing:1px; }
+  #sm-editor-concept .inspector h3 { color:white; font-size:15px; margin:0; font-weight:800; }
+  #sm-editor-concept .inspector .pill { flex:1; }
+  #sm-editor-concept .split { display:flex; gap:5px; align-items:center; }
+  #sm-editor-concept .divider { height:1px; background:#91c0ea55; }
+  #sm-editor-concept .field { display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:12px; }
+  #sm-editor-concept .field strong { color:#ffdc78; }
+  #sm-editor-concept .status-box { background:#102641; border:1px solid #5d90ba; border-radius:7px; padding:7px; font-size:11px; color:#c6edff; line-height:1.3; }
+  #sm-editor-concept .bottom { display:flex; flex-direction:column; gap:6px; }
+  #sm-editor-concept .bottom-caption { display:flex; align-items:center; gap:7px; justify-content:space-between; font-size:11px; color:#c3d7ec; }
+  #sm-editor-concept .bottom-caption strong { color:var(--amber); }
+  #sm-editor-concept .palette { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:5px; background:linear-gradient(180deg,#2551a3,#1b326f); border:2px solid #14254a; border-radius:12px; padding:6px; box-shadow:0 4px 0 #0a1732; }
+  #sm-editor-concept .tool { padding:3px 2px 5px; border:2px solid #5596cf; background:#294f91; border-radius:8px; color:white; font-size:10px; line-height:1.15; font-weight:700; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-width:0; min-height:49px; }
+  #sm-editor-concept .tool[aria-pressed="true"] { border-color:var(--amber); background:#3d75bc; color:#ffde75; }
+  #sm-editor-concept .tool .tile { width:29px; height:29px; display:grid; flex:none; }
+  #sm-editor-concept .tool .tile[data-kind="arrow"]::before,#sm-editor-concept .tool .tile[data-kind="fan"]::before { font-size:19px; }
+  #sm-editor-concept .phone .editor-header { display:grid; grid-template-columns:1fr auto 1fr; }
+  #sm-editor-concept .phone .native-area { width:auto; gap:7px; }
+  #sm-editor-concept .phone .native-avatar { width:38px; height:38px; }
+  #sm-editor-concept .phone .native-controls span { width:29px; height:29px; }
+  #sm-editor-concept .phone .actions { justify-self:end; }
+  #sm-editor-concept .phone .workspace-title strong { font-size:17px; }
+  #sm-editor-concept .phone .board-area { padding:5px 0; }
+  #sm-editor-concept .phone .controls-left { position:absolute; left:2%; top:9%; display:flex; flex-direction:column; align-items:stretch; gap:6px; }
+  #sm-editor-concept .phone .controls-right { position:absolute; right:2%; top:9%; display:flex; flex-direction:column; gap:6px; }
+  #sm-editor-concept .phone .controls-left .pill,#sm-editor-concept .phone .controls-right .pill { min-height:40px; padding:8px; font-size:11px; }
+  #sm-editor-concept .phone .bottom { width:66%; margin:0 auto; gap:5px; }
+  #sm-editor-concept .phone .palette { grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:6px; }
+  #sm-editor-concept .phone .tool { min-height:48px; }
+  #sm-editor-concept .phone .tool[hidden] { display:none; }
+  #sm-editor-concept .palette-tabs { display:flex; align-items:center; justify-content:center; gap:7px; }
+  #sm-editor-concept .palette-tabs .pill { min-height:26px; padding:3px 12px; font-size:11px; box-shadow:0 2px 0 #08142d; }
+  #sm-editor-concept .phone .bottom-caption { justify-content:space-between; display:grid; grid-template-columns:1fr auto 1fr; gap:7px; }
+  #sm-editor-concept .phone .bottom-caption .count { justify-self:end; }
+  #sm-editor-concept .phone .selection-info { display:flex; flex-direction:column; gap:2px; }
+  #sm-editor-concept .phone .selection-info .status { font-size:10px; color:#a8c6df; }
+  #sm-editor-concept .phone .tool .tile { width:31px; height:31px; }
+  #sm-editor-concept .phone .board-stack { width:min(68cqw,97cqh); }
+  /* Preserve the real mobile client's corner controls even if the editor hides some of them. */
+  #sm-editor-concept .phone-native { position:absolute; bottom:18px; left:30px; right:30px; display:flex; justify-content:space-between; align-items:flex-end; pointer-events:none; z-index:1; }
+  #sm-editor-concept .native-left-foot { display:flex; align-items:flex-end; gap:8px; }
+  #sm-editor-concept .native-joystick { width:87px; height:87px; border:2px solid #c0b2e18a; background:#36294b96; border-radius:50%; display:grid; place-items:center; box-shadow:inset 0 0 22px #a9a0d31c; }
+  #sm-editor-concept .native-stick { width:40px; height:40px; border-radius:50%; border:2px solid #bcabd6; background:#79658b; opacity:.8; }
+  #sm-editor-concept .native-emote { width:36px; height:36px; display:grid; place-items:center; border:2px solid #b0a0d278; border-radius:50%; background:#3d2a56b9; color:#e4d6ff; }
+  #sm-editor-concept .native-jump { width:83px; height:83px; display:grid; place-items:center; border:2px solid #b0a0d2a0; border-radius:50%; background:#3d2a5696; color:#e4d6ff; }
+  #sm-editor-concept .native-jump svg { width:43px; height:43px; }
+  #sm-editor-concept .native-emote svg { width:21px; height:21px; }
+  #sm-editor-concept .phone-status { position:absolute; bottom:0; left:0; width:100%; text-align:center; font-size:11px; color:#c2e9fa; pointer-events:none; }
+  #sm-editor-concept .modal { position:absolute; inset:0; z-index:9; background:#071124c9; display:grid; place-items:center; }
+  #sm-editor-concept .modal[hidden] { display:none; }
+  #sm-editor-concept .modal-card { width:min(330px,90%); background:linear-gradient(#3375cc,#294c9e); border:3px solid #0c1b39; border-radius:15px; box-shadow:0 6px #09152e; padding:16px; display:flex; flex-direction:column; gap:10px; box-sizing:border-box; }
+  #sm-editor-concept .modal-card h3 { margin:0; text-align:center; color:#ffca48; font-size:18px; font-weight:900; }
+  #sm-editor-concept .modal-card input { background:#142d53;color:#fff;border:2px solid #5c99cf;border-radius:8px;padding:8px;font:inherit;width:100%;box-sizing:border-box; }
+  #sm-editor-concept .modal-card .split { justify-content:space-between; }
+  #sm-editor-concept .modal-card .pill { flex:1; }
+  #sm-editor-concept .pill.danger { background:linear-gradient(#ffb7b0,#e44a5b); }
+  #sm-editor-concept .mode-note { color:#d3e8ff; font-size:11px; }
+  @media(max-width:650px) {
+    #sm-editor-concept .concept-stage,#sm-editor-concept .concept-stage.phone { height:530px; padding:10px; gap:7px; }
+    #sm-editor-concept .editor-header { flex-wrap:wrap; gap:7px; }
+    #sm-editor-concept .native-controls { display:none; }
+    #sm-editor-concept .workspace-title strong { font-size:17px; }
+    #sm-editor-concept .actions { flex-wrap:wrap; justify-content:flex-end; gap:5px; }
+    #sm-editor-concept .actions .pill { padding:5px 8px; min-height:31px; }
+    #sm-editor-concept .workspace { grid-template-columns:1fr 126px; gap:8px; }
+    #sm-editor-concept .inspector { padding:7px; gap:6px; }
+    #sm-editor-concept .inspector .pill { padding:5px 6px; font-size:10px; }
+    #sm-editor-concept .palette { grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; }
+    #sm-editor-concept .tool { min-height:43px; }
+    #sm-editor-concept .tool .tile { width:23px; height:23px; }
+    #sm-editor-concept .phone .editor-header { display:flex; flex-wrap:wrap; }
+    #sm-editor-concept .phone .bottom { width:68%; }
+    #sm-editor-concept .phone .palette { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+    #sm-editor-concept .phone .tool { min-height:45px; }
+    #sm-editor-concept .phone .tool .tile { width:25px; height:25px; }
+    #sm-editor-concept .board-caption { top:0; left:0; }
+    #sm-editor-concept .zoom { display:none; }
+    #sm-editor-concept .phone .controls-left .pill,#sm-editor-concept .phone .controls-right .pill { min-height:33px; padding:4px 5px; }
+    #sm-editor-concept .phone .board-stack { width:min(62cqw,92cqh); }
+    #sm-editor-concept .phone-native { left:10px; right:10px; bottom:15px; }
+    #sm-editor-concept .native-joystick,#sm-editor-concept .native-jump { width:49px; height:49px; }
+    #sm-editor-concept .native-stick { width:23px; height:23px; }
+    #sm-editor-concept .native-jump svg { width:25px; height:25px; }
+    #sm-editor-concept .native-left-foot { flex-direction:column; gap:5px; }
+    #sm-editor-concept .native-emote { width:28px; height:28px; }
+  }
+  @media(max-width:430px) {
+    #sm-editor-concept .concept-stage,#sm-editor-concept .concept-stage.phone { height:580px; }
+    #sm-editor-concept .workspace { grid-template-columns:1fr; }
+    #sm-editor-concept .inspector { display:none; }
+    #sm-editor-concept .actions { flex:1 0 100%; justify-content:center; }
+    #sm-editor-concept .phone .native-area { width:auto; }
+    #sm-editor-concept .bottom-caption { flex-wrap:wrap; }
+    #sm-editor-concept .phone .board-stack { width:min(65cqw,92cqh); }
+  }
+</style>
+<div id="sm-editor-concept">
+  <div class="viz-carousel" aria-label="Diseño del editor según plataforma" data-previous-label="Anterior" data-next-label="Siguiente">
+    <section data-variant="Bevy / escritorio" aria-label="Editor de escritorio">
+      <div class="concept-stage desktop" data-platform="desktop">
+        <header class="editor-header">
+          <div class="native-area" aria-label="Controles nativos de Decentraland"><span class="native-avatar"><i data-lucide="user"></i></span><div class="native-controls"><span><i data-lucide="terminal"></i></span><span><i data-lucide="image"></i></span></div></div>
+          <div class="workspace-title"><i data-lucide="snowflake"></i><div><strong>LEVEL EDITOR</strong><small>My Ice Maze · 7 × 7</small></div></div>
+          <div class="actions"><button class="pill" data-action="undo" aria-label="Undo"><i data-lucide="undo-2"></i></button><button class="pill" data-action="redo" aria-label="Redo"><i data-lucide="redo-2"></i></button><button class="pill" data-action="check"><i data-lucide="check-circle"></i> Check</button><button class="pill primary" data-action="test"><i data-lucide="play"></i> Test</button></div>
+        </header>
+        <div class="workspace">
+          <div class="board-area">
+            <div class="board-caption"><i data-lucide="grid-3x3"></i> 7 × 7</div>
+            <div class="zoom"><button class="pill" data-action="zoom-in" aria-label="Zoom in">＋</button><button class="pill" data-action="zoom-out" aria-label="Zoom out">−</button><button class="pill" data-action="fit" aria-label="Fit board"><i data-lucide="maximize"></i></button></div>
+            <div class="board-stack"><div class="tile-grid" role="group" aria-label="Editable puzzle board"></div></div>
+          </div>
+          <aside class="inspector">
+            <div class="inspector-label">Building</div>
+            <h3 class="selected-name">Block</h3>
+            <div class="split"><button class="pill" data-mode="paint" aria-pressed="true"><i data-lucide="brush"></i> Paint</button><button class="pill" data-mode="rect" aria-pressed="false"><i data-lucide="square"></i> Area</button></div>
+            <button class="pill" data-action="turn"><i data-lucide="rotate-cw"></i> Turn tile</button>
+            <div class="divider"></div>
+            <div class="inspector-label">Level</div>
+            <div class="field"><span>Size</span><strong>7 × 7</strong></div>
+            <div class="field"><span>Blocks / plates</span><strong class="count">2 / 2</strong></div>
+            <div class="status-box status" aria-live="polite">Select a tile and click the board.</div>
+            <button class="pill primary" data-action="save"><i data-lucide="save"></i> Save draft</button>
+            <button class="pill" data-action="more"><i data-lucide="ellipsis"></i> Level tools</button>
+          </aside>
+        </div>
+        <div class="bottom">
+          <div class="bottom-caption"><span><strong>TOOLS</strong> · Select and paint</span><span>Click: place · 2: turn · 3 / 4: undo / redo</span></div>
+          <div class="palette" role="group" aria-label="Tile palette"></div>
+        </div>
+        <div class="modal" hidden><div class="modal-card"><h3 class="modal-title">LEVEL TOOLS</h3><div class="mode-note modal-text">Edit the whole level or save your draft.</div><div class="modal-body"><input aria-label="Level name" value="My Ice Maze"><div class="split" style="margin-top:8px"><button class="pill" data-action="flip-h">Flip H</button><button class="pill" data-action="flip-v">Flip V</button><button class="pill" data-action="rotate">Rotate</button></div><div class="split" style="margin-top:8px"><button class="pill" data-action="new">New</button><button class="pill" data-action="resize">Resize</button><button class="pill" data-action="code">Level code</button></div><div class="split" style="margin-top:8px"><button class="pill danger" data-action="exit">Exit editor</button><button class="pill primary" data-action="done">Save draft</button></div></div><button class="pill" data-action="close">Close</button></div></div>
+      </div>
+    </section>
+    <section data-variant="Mobile apaisado" aria-label="Editor mobile" hidden>
+      <div class="concept-stage phone" data-platform="phone">
+        <header class="editor-header">
+          <div class="native-area" aria-label="Controles nativos de Decentraland"><span class="native-avatar"><i data-lucide="user"></i></span><div class="native-controls"><span><i data-lucide="terminal"></i></span><span><i data-lucide="image"></i></span><span><i data-lucide="refresh-cw"></i></span></div></div>
+          <div class="workspace-title"><div><strong>LEVEL EDITOR</strong><small>My Ice Maze · 7 × 7</small></div></div>
+          <div class="actions"><button class="pill" data-action="check"><i data-lucide="check-circle"></i> Check</button><button class="pill primary" data-action="test"><i data-lucide="play"></i> Test</button><button class="pill" data-action="more" aria-label="Level tools"><i data-lucide="menu"></i></button></div>
+        </header>
+        <div class="workspace">
+          <div class="board-area">
+            <div class="controls-left"><button class="pill" data-mode="paint" aria-pressed="true"><i data-lucide="brush"></i> Paint</button><button class="pill" data-mode="rect" aria-pressed="false"><i data-lucide="square"></i> Area</button><button class="pill" data-action="turn"><i data-lucide="rotate-cw"></i> Turn</button></div>
+            <div class="board-stack"><div class="tile-grid" role="group" aria-label="Editable puzzle board"></div></div>
+            <div class="controls-right"><button class="pill" data-action="undo"><i data-lucide="undo-2"></i> Undo</button><button class="pill" data-action="redo"><i data-lucide="redo-2"></i> Redo</button><button class="pill" data-action="fit"><i data-lucide="maximize"></i> Fit</button></div>
+          </div>
+        </div>
+        <div class="bottom">
+          <div class="bottom-caption"><span class="selection-info"><span><strong class="selected-name">Block</strong> selected</span><span class="status" aria-live="polite">Tap a cell to place.</span></span><div class="palette-tabs"><button class="pill" data-category="terrain" aria-pressed="false">Terrain</button><button class="pill" data-category="pieces" aria-pressed="true">Pieces</button></div><span class="count">2 / 2</span></div>
+          <div class="palette" role="group" aria-label="Tile palette"></div>
+        </div>
+        <div class="phone-native" aria-label="Reserved native mobile controls"><div class="native-left-foot"><div class="native-joystick"><div class="native-stick"></div></div><div class="native-emote"><i data-lucide="person-standing"></i></div></div><div class="native-jump"><i data-lucide="arrow-up"></i></div></div>
+        <div class="modal" hidden><div class="modal-card"><h3 class="modal-title">LEVEL TOOLS</h3><div class="mode-note modal-text">Edit the whole level or save your draft.</div><div class="modal-body"><input aria-label="Level name" value="My Ice Maze"><div class="split" style="margin-top:8px"><button class="pill" data-action="flip-h">Flip H</button><button class="pill" data-action="flip-v">Flip V</button><button class="pill" data-action="rotate">Rotate</button></div><div class="split" style="margin-top:8px"><button class="pill" data-action="new">New</button><button class="pill" data-action="resize">Resize</button><button class="pill" data-action="code">Level code</button></div><div class="split" style="margin-top:8px"><button class="pill danger" data-action="exit">Exit editor</button><button class="pill primary" data-action="done">Save draft</button></div></div><button class="pill" data-action="close">Close</button></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('sm-editor-concept');
+  const tools = [['ice','Ice'],['step','Step'],['hole','Hole'],['pit','Pit'],['exit','Exit'],['plate','Plate'],['cube','Cube'],['block','Block'],['start','Start'],['snow','Snow'],['arrow','Arrow'],['fan','Fan']];
+  const names = Object.fromEntries(tools);
+  const terrain = new Set(['ice','step','hole','pit','exit','snow']);
+  const initial = [
+    ['step','step','step','exit','step','step','step'],
+    ['step','ice','ice','ice','plate','ice','step'],
+    ['step','ice','cube','ice','ice','ice','step'],
+    ['step','ice','block','ice','ice','plate','step'],
+    ['step','ice','ice','hole','block','ice','step'],
+    ['step','start','ice','ice','ice','ice','step'],
+    ['step','step','step','step','step','step','step']
+  ];
+  root.querySelectorAll('.concept-stage').forEach(stage => {
+    let rows=initial.map(r=>r.slice()), selected='block', mode='paint', anchor=null, active=[4,4], turn=0, zoom=1, category='pieces';
+    const past=[], future=[], grid=stage.querySelector('.tile-grid'), palette=stage.querySelector('.palette'), modal=stage.querySelector('.modal');
+    const status=(text)=>{const field=stage.querySelector('.status'); if(field) field.textContent=text;};
+    const snapshot=()=>{past.push(rows.map(r=>r.slice()));future.length=0;};
+    const render=()=>{
+      grid.replaceChildren();
+      rows.forEach((row,y)=>row.forEach((kind,x)=>{
+        const b=document.createElement('button'); b.type='button'; b.className='tile cursor-interaction'; b.dataset.kind=kind; b.setAttribute('aria-label',names[kind]+', row '+(y+1)+', column '+(x+1));
+        if(active&&active[0]===x&&active[1]===y)b.classList.add('selected');
+        if(anchor&&anchor[0]===x&&anchor[1]===y)b.classList.add('rectangle-anchor');
+        b.style.setProperty('--rotation',kind==='arrow'||kind==='fan'?turn+'deg':'0deg');
+        b.addEventListener('click',()=>{
+          active=[x,y];
+          if(mode==='rect'&&selected!=='start'){
+            if(!anchor){anchor=[x,y];status('Select opposite corner.');render();return;}
+            snapshot();
+            for(let j=Math.min(anchor[1],y);j<=Math.max(anchor[1],y);j++)for(let i=Math.min(anchor[0],x);i<=Math.max(anchor[0],x);i++)rows[j][i]=selected;
+            anchor=null;
+          }else{
+            snapshot();
+            if(selected==='start')rows=rows.map(r=>r.map(k=>k==='start'?'ice':k));
+            rows[y][x]=selected;
+          }
+          status(names[selected]+' placed.');render();
+        });
+        grid.appendChild(b);
+      }));
+      stage.querySelectorAll('.selected-name').forEach(el=>el.textContent=names[selected]);
+      stage.querySelector('.count').textContent=rows.flat().filter(k=>k==='block').length+' / '+rows.flat().filter(k=>k==='plate').length;
+      stage.querySelectorAll('[data-action="undo"]').forEach(b=>b.disabled=!past.length);
+      stage.querySelectorAll('[data-action="redo"]').forEach(b=>b.disabled=!future.length);
+      stage.querySelectorAll('[data-action="turn"]').forEach(b=>b.disabled=selected!=='arrow'&&selected!=='fan');
+      stage.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+      palette.querySelectorAll('[data-tool]').forEach(b=>{
+        b.setAttribute('aria-pressed',String(b.dataset.tool===selected));
+        b.hidden=stage.dataset.platform==='phone'&&(terrain.has(b.dataset.tool)!==(category==='terrain'));
+      });
+      stage.querySelectorAll('[data-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.category===category)));
+    };
+    tools.forEach(([id,name])=>{
+      const b=document.createElement('button'); b.type='button';b.className='tool cursor-interaction';b.dataset.tool=id;b.setAttribute('aria-pressed','false');
+      const thumbnail=document.createElement('span');thumbnail.className='tile';thumbnail.dataset.kind=id;thumbnail.setAttribute('aria-hidden','true');
+      const label=document.createElement('span');label.textContent=name;b.append(thumbnail,label);
+      b.addEventListener('click',()=>{selected=id;anchor=null;status(name+' selected.');render();});palette.appendChild(b);
+    });
+    stage.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.mode;anchor=null;status(mode==='rect'?'Select the first corner.':'Select a cell.');render();}));
+    stage.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{category=b.dataset.category;render();}));
+    stage.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{
+      const action=b.dataset.action;
+      if(action==='undo'&&past.length){future.push(rows.map(r=>r.slice()));rows=past.pop();anchor=null;status('Undone.');}
+      else if(action==='redo'&&future.length){past.push(rows.map(r=>r.slice()));rows=future.pop();anchor=null;status('Redone.');}
+      else if(action==='turn'){turn=(turn+90)%360;status('Direction turned.');}
+      else if(action==='flip-h'){snapshot();rows=rows.map(r=>r.slice().reverse());status('Flipped horizontally.');}
+      else if(action==='flip-v'){snapshot();rows=rows.slice().reverse();status('Flipped vertically.');}
+      else if(action==='rotate'){snapshot();rows=rows[0].map((_,x)=>rows.map(r=>r[x]).reverse());status('Level rotated.');}
+      else if(action==='new'){snapshot();rows=initial.map((r,y)=>r.map((_,x)=>x===0||x===6||y===0||y===6?'step':'ice'));modal.hidden=true;status('New draft.');}
+      else if(action==='zoom-in'||action==='zoom-out'||action==='fit'){zoom=action==='fit'?1:Math.max(.8,Math.min(1.15,zoom+(action==='zoom-in'?.075:-.075)));stage.querySelector('.board-stack').style.transform='scale('+zoom+')';}
+      else if(action==='check'||action==='test'||action==='save'||action==='more'){
+        modal.hidden=false;stage.querySelector('.modal-title').textContent=action==='check'?'CHECK LEVEL':action==='test'?'TEST LEVEL':action==='save'?'SAVE DRAFT':'LEVEL TOOLS';
+        stage.querySelector('.modal-text').textContent=action==='check'?'Validation results will appear here.':action==='test'?'Test mode uses the real puzzle rules. Return to editing when finished.':action==='save'?'Choose a name for the draft.':'Transform, create or save your level.';
+        stage.querySelector('.modal-body').hidden=action==='check'||action==='test';
+      }else if(action==='resize'||action==='code'||action==='exit'){
+        stage.querySelector('.modal-title').textContent=action==='resize'?'RESIZE LEVEL':action==='code'?'LEVEL CODE':'EXIT EDITOR';
+        stage.querySelector('.modal-text').textContent=action==='resize'?'Choose the width and height of the board.':action==='code'?'Import a level code or copy the current draft.':'Confirm before returning to the lobby with unsaved edits.';
+        stage.querySelector('.modal-body').hidden=true;
+      }else if(action==='close'||action==='done'){modal.hidden=true;}
+      render();
+    }));
+    render();
+  });
+})();
+</script>

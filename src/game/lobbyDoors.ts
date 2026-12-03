@@ -3,10 +3,10 @@
 // the open doorway does the door's job:
 //   Levels           -> the first unfinished level (regular play)
 //   Community levels -> public level selector
-//   Editor           -> disabled for now (ENABLED below): the door stays shut, dark and solid
+//   Editor           -> the level editor (editor.ts)
 //
-// Finding the doors: by entity name, matching the current lobby signage. The old side-door entity names are reversed
-// relative to their new panels. Otherwise use the three ground-level ExitDoor.glb entities, west to east: editor, levels, community.
+// Finding the doors: by entity name, matching the current lobby signage.
+// Otherwise use the three ground-level ExitDoor.glb entities, west to east: editor, levels, community.
 // The doors' own placement and
 // turn are never touched here, so they can be moved freely in the Hub: code only reads their transform.
 
@@ -16,7 +16,7 @@ import { exitGlow } from './doorGlow'
 import { openEditor } from './editor'
 import { openCommunitySelector } from './communitySelector'
 import { LOBBY_CENTRE } from './lobby'
-import { progress, session } from './session'
+import { EDITOR_ENABLED, progress, session } from './session'
 import { loadLevel } from './world'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 
@@ -28,10 +28,10 @@ const GLOW_TIME = 0.6 // seconds for the runes to light up (and to go dark again
 const OPEN_TIME = 1 // length of the DoorOpen clip in ExitDoor.glb
 
 type Role = 'levels' | 'community' | 'editor'
-// CommunityPanel.glb is above the east door (legacy name 'Door Editor'); EditorPanel.glb is above the west door.
-const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Editor', editor: 'Door Community Levels' }
+// Confirmed against main.composite: each entity is under its matching sign.
+const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Community Levels', editor: 'Door Editor' }
 /** Which doors work. The others are kept as scenery: shut, dark and blocking. */
-const ENABLED: Record<Role, boolean> = { levels: true, community: true, editor: false }
+const ENABLED: Record<Role, boolean> = { levels: true, community: true, editor: EDITOR_ENABLED }
 
 interface LobbyDoor {
   role: Role
@@ -69,7 +69,7 @@ function findDoors(): [Role, Entity][] {
     if (gltf.src === DOOR_MODEL && t.position.y < 2) found.push({ e, x: t.position.x })
   }
   found.sort((a, b) => a.x - b.x)
-  const roles: Role[] = ['editor', 'levels', 'community']
+  const roles: Role[] = ['editor', 'levels', 'community'] // west to east, as the signs above them say
   return found.slice(0, 3).map((f, i) => [roles[i], f.e])
 }
 
@@ -105,9 +105,11 @@ export function setupLobbyDoors() {
     Transform.create(gate, { position: Vector3.create(t.position.x, t.position.y + 2.75, t.position.z), rotation: t.rotation, scale: Vector3.create(3, 5.5, 0.6) })
     MeshCollider.setBox(gate, ColliderLayer.CL_PHYSICS)
 
+    // The doorway: from just in front of the door to just behind it. Not further behind: the Editor door stands against
+    // the lobby wall, which starts right at its back, so a zone past the door could never be reached there.
     const zone = engine.addEntity()
     Transform.create(zone, {
-      position: Vector3.create(t.position.x - inward.x * 1.3, t.position.y + 1.5, t.position.z - inward.z * 1.3),
+      position: Vector3.create(t.position.x + inward.x * 0.3, t.position.y + 1.5, t.position.z + inward.z * 0.3),
       rotation: t.rotation,
       scale: Vector3.create(2.4, 3, 1.6)
     })

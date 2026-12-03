@@ -5,7 +5,7 @@
 The Community door opens a local cinematic selector, not a gameplay level. The
 selector previews a published layout as a miniature 3D board. Arrow navigation
 changes the selected preview; Jump enters the real puzzle using the ordinary
-world builder and teleport transition. Random selects and enters a random
+world builder and teleport transition. Random selects and previews a random
 published level across the entire catalog, not just the current page.
 
 The first page is the 10 levels with the most likes (ties: fewer dislikes,
@@ -21,8 +21,9 @@ Issue #59 owns creating, verifying a solve, and publishing a custom level.
 The existing player-scoped `levels` storage remains private; saving a draft
 does **not** expose it in the community catalog.
 
-After the server verifies a solve of the exact immutable revision, #59 should
-call `publishVerifiedCommunityLevel(record)` from `src/server/community.ts`.
+The editor publication handler in `src/server/publication.ts` replays the submitted
+playtest for the exact layout and calls `publishVerifiedCommunityLevel(record)`
+from `src/server/community.ts`. A successful write updates the live catalog immediately.
 The record is defined in `src/shared/community.ts`:
 
 - `id`: unique public revision ID (1–80 letters, digits, underscore, hyphen)
@@ -32,8 +33,8 @@ The record is defined in `src/shared/community.ts`:
 - `publishedAt`: positive UTC timestamp in milliseconds
 
 An existing public ID cannot be overwritten with a different owner/name/code.
-Use a new ID when publishing a different layout/revision. There is deliberately
-no client-side publication message in #60.
+Use a new ID when publishing a different layout/revision. The editor can request publication only with a verifiable playtest transcript;
+private draft saves never publish.
 
 The catalog stores immutable levels under `community-v1-level-<id>` and one
 vote record per wallet/level under `community-v1-vote-<id>:<wallet>`. Catalog

@@ -1,3 +1,4 @@
+import { LevelValidationError } from './validationError'
 // Level code: a readable, copy-pasteable string for one level.
 //
 //   SM1-7x7-#7/#.4P#/#.5#/#.2B.2#/#.5#/#@.5#/#7-K3F9
@@ -33,16 +34,18 @@ function encodeRow(row: string): string {
   return out
 }
 
-function decodeRow(enc: string): string {
+function decodeRow(enc: string, width:number): string {
   let out = ''
   const re = /([^0-9])(\d*)/g
   let m: RegExpExecArray | null
   let used = 0
   while ((m = re.exec(enc))) {
-    out += m[1].repeat(m[2] === '' ? 1 : parseInt(m[2], 10))
+    const count=m[2]===''?1:parseInt(m[2],10)
+    if(!Number.isSafeInteger(count)||count<1||count>width-out.length)throw new LevelValidationError('editor.error.codeRowWidth','row exceeds level width')
+    out += m[1].repeat(count)
     used += m[0].length
   }
-  if (used !== enc.length) throw new Error('malformed row')
+  if (used !== enc.length) throw new LevelValidationError('editor.error.codeRow','malformed row')
   return out
 }
 
@@ -54,15 +57,19 @@ export function encodeLevelCode(rows: string[]): string {
 /** Returns the ASCII rows, or throws an Error whose message says what is wrong with the code. */
 export function decodeLevelCode(code: string): string[] {
   const parts = code.trim().split('-')
-  if (parts.length !== 4) throw new Error('not a level code (expected 4 parts separated by -)')
+  if (parts.length !== 4) throw new LevelValidationError('editor.error.codeFormat','not a level code (expected 4 parts separated by -)')
   const [prefix, size, body, sum] = parts
-  if (prefix !== PREFIX) throw new Error(`unknown level code version '${prefix}'`)
+  if (prefix !== PREFIX) throw new LevelValidationError('editor.error.codeVersion',`unknown level code version '${prefix}'`,{version:prefix})
   const m = /^(\d+)x(\d+)$/.exec(size)
-  if (!m) throw new Error(`bad size '${size}'`)
-  const rows = body.split('/').map(decodeRow)
-  if (rows.length !== parseInt(m[2], 10) || rows.some((r) => r.length !== parseInt(m[1], 10))) {
-    throw new Error(`grid does not match size ${size}`)
+  if (!m) throw new LevelValidationError('editor.error.codeSize',`bad size '${size}'`)
+  const width=Number(m[1]),height=Number(m[2])
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<3||height<3||width>31||height>31)throw new LevelValidationError('editor.error.codeSize','level must be between 3 and 31 tiles per side')
+  const encoded=body.split('/')
+  if(encoded.length!==height)throw new LevelValidationError('editor.error.codeGrid',`grid does not match size ${size}`,{size})
+  const rows = encoded.map(r=>decodeRow(r,width))
+  if (rows.some((r) => r.length !== width)) {
+    throw new LevelValidationError('editor.error.codeGrid',`grid does not match size ${size}`,{size})
   }
-  if (checksum(rows.join('/')) !== sum.toUpperCase()) throw new Error('checksum mismatch (typo or cut-off paste?)')
+  if (checksum(rows.join('/')) !== sum.toUpperCase()) throw new LevelValidationError('editor.error.codeChecksum','checksum mismatch (typo or cut-off paste?)')
   return rows.map((r) => r.replace(/W/g, 'S')) // 'W' (the old full wall) is now the cube
 }
