@@ -632,7 +632,7 @@ let placeHint = 'Place'
 /** The tooltip on every cell names the selected item; on desktop it also lists the keys. */
 export function setPlaceHint(tool: string) {
   const name = TOOL_LABEL[tool] ?? tool
-  placeHint = mobile() ? `Place ${name}` : `Place ${name}   (F: erase,  E: next item)`
+  placeHint = mobile() ? `Place ${name}` : `Place ${name}   (E: next item)`
   if (!rt) return
   for (const e of rt.picks) {
     const ev = PointerEvents.getMutableOrNull(e)

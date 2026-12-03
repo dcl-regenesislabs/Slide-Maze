@@ -4,7 +4,7 @@ import { ReactEcsRenderer } from '@dcl/sdk/react-ecs'
 import { Hud, completeShowing, options, languagePanel } from './hud'
 import { topDownView } from '../game/topDown'
 import { pushEffort, pushPrompt } from '../game/world'
-import { EDITOR_ENABLED, editor, session } from '../game/session'
+import { editor, session } from '../game/session'
 import { soundPanel } from '../game/sfx'
 import { myLevels } from '../game/levelStore'
 import { welcome } from './welcome'
@@ -55,9 +55,6 @@ export function setupHud() {
   let jumpHidden: boolean | null = null
   let joystickHidden: boolean | null = null
   let pushShown: boolean | null = null
-  let editorButton: boolean | null = null
-  const eraserIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/icon-eraser.png' } } }
-  const editorIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/revamp/icons/icon_editor.png' } } }
   const pushIcon = { tex: { $case: 'texture' as const, texture: { src: 'assets/images/revamp/tutorial/block_button.png' } } } // tight square crop, so the cube fills the button
   // A player's first visit gets Juno's welcome and the level 1 cinematic (game/intro.ts decides when). The animated How to
   // play panel stays in the Options menu.
@@ -94,21 +91,17 @@ export function setupHud() {
     // place under the thumb, the cube icon, and the avatar does not jump while it is one
     const canPush = pushPrompt.block >= 0 && !hideJump
     lockJump(mobile() && canPush)
-    // In the lobby the phone gets an editor button: the same action as F on desktop (IA_SECONDARY), which opens the
-    // editor there (editor.ts). In the editor that button is the eraser.
-    const lobbyEditor = EDITOR_ENABLED && session.inLobby && !editor.open && !panelOpen
-    if (want === aiming && editor.open === erasing && hideJump === jumpHidden && topDownView.on === joystickHidden && canPush === pushShown && lobbyEditor === editorButton) return
-    editorButton = lobbyEditor
+    if (want === aiming && editor.open === erasing && hideJump === jumpHidden && topDownView.on === joystickHidden && canPush === pushShown) return
     pushShown = canPush
     joystickHidden = topDownView.on
     aiming = want
     erasing = editor.open
     jumpHidden = hideJump
-    // Hand = IA_POINTER (place), eraser = IA_SECONDARY (the same action as F on desktop). The joystick and Jump stay.
+    // Hand = IA_POINTER (place). The joystick and Jump stay.
     TouchScreenControls.createOrReplace(engine.RootEntity, {
       touchInputs: [
         { inputAction: InputAction.IA_POINTER, hide: !want },
-        { inputAction: InputAction.IA_SECONDARY, hide: !editor.open && !lobbyEditor, icon: editor.open ? eraserIcon : editorIcon },
+        { inputAction: InputAction.IA_SECONDARY, hide: true },
         { inputAction: InputAction.IA_JUMP, hide: hideJump, ...(canPush ? { icon: pushIcon } : {}) },
         { inputAction: InputAction.IA_PRIMARY, hide: true },
         { inputAction: InputAction.IA_ACTION_3, hide: true },

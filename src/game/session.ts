@@ -78,7 +78,7 @@ export const isUnlocked = (i: number) => DEV_UNLOCK_ALL || i === 0 || progress[i
 
 // ---- Level editor state (the panel lives in hud/editorPanel.tsx, the actions in game/editor.ts) ----
 
-/** The level editor: opened with F in the lobby (editor.ts). False takes it out of the game again. */
+/** The level editor: opened through the lobby's Editor door (lobbyDoors.ts). False takes it out of the game again. */
 export const EDITOR_ENABLED = true
 
 export type EditorTool = '.' | '#' | 'O' | 'P' | 'S' | 'B' | '@' | 'N' | 'F' | 'E' | '^' | '>' | 'v' | '<' | 'u' | 'r' | 'd' | 'l'

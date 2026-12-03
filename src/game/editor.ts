@@ -1,5 +1,5 @@
 // In-game level editor: actions only (the panel is hud/editorPanel.tsx, the state is `editor` in session.ts).
-// Opened from the lobby with F. It edits in the top-down view: the camera looks straight down on the level, the avatar
+// Opened by walking through the lobby's Editor door (lobbyDoors.ts). It edits in the top-down view: the camera looks straight down on the level, the avatar
 // is hidden, and the tiles are painted by clicking (tapping) them on screen (the cell buttons are drawn by
 // hud/topDownOverlay.tsx). The level is edited as ASCII rows; every edit rebuilds the real level in the world. Play
 // tries it from above with the top-down controls, and Save stores its level code on the server (My levels, and the
@@ -11,8 +11,6 @@ import { mobile } from '../hud/platform'
 import { copyToClipboard } from '~system/RestrictedActions'
 import { activeLevel, buildCustom, hideCursor, loadLevel, pickedCell, returnToLobby, setCellClickHandler, setCellHoverHandler, setPlaceHint, teleportToStart, updateCursor } from './world'
 import { enterTopDown, exitTopDown, topDownView } from './topDown'
-import { portalTransition } from './portalTransition'
-import { loading, talk } from './intro'
 import { Level, parseLevel } from './grid'
 import { Edge, fillRect, flipHorizontal, flipVertical, growEdgeRows, rotateRight } from './editorOps'
 import { decodeLevelCode, encodeLevelCode } from './levelCode'
@@ -126,26 +124,15 @@ export function eraseHovered(at?: { x: number; y: number } | null) {
   refresh()
 }
 
-/** F opens the editor, but only from the lobby, and not over a panel, a dialog or a level change. */
-const canOpenFromLobby = () => session.inLobby && !session.uiOpen && !talk.open && !talk.cinematic && loading.on === false && !portalTransition.active
-
-// Keys: E next item, 1 previous item, 2 turn an arrow / fan, 3 undo, 4 redo. F erases the tile you are aiming at.
+// Keys: E next item, 1 previous item, 2 turn an arrow / fan, 3 undo, 4 redo. (Mistakes are taken back with Undo.)
 function editorInputSystem() {
-  if (!editor.open) {
-    if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN) && canOpenFromLobby()) openEditor()
-    return
-  }
+  if (!editor.open) return
   const pressed = (a: InputAction) => inputSystem.isTriggered(a, PointerEventType.PET_DOWN)
   if (pressed(InputAction.IA_PRIMARY)) stepTool(1)
   if (pressed(InputAction.IA_ACTION_3)) stepTool(-1)
   if (pressed(InputAction.IA_ACTION_4)) rotateTool()
   if (pressed(InputAction.IA_ACTION_5)) undo()
   if (pressed(InputAction.IA_ACTION_6)) redo()
-  if (pressed(InputAction.IA_SECONDARY)) {
-    // the client reports which cell the erase action hit; fall back to the hovered cell
-    const hit = inputSystem.getInputCommand(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)?.hit?.entityId
-    eraseHovered(hit !== undefined ? pickedCell(hit as Entity) : null)
-  }
 }
 
 // On a phone the aim is the screen-centre crosshair, and the client does not send hover events for it. So while the editor
