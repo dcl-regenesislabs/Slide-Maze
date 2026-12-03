@@ -8,6 +8,7 @@ import { resolvePlatform } from './hud/platform'
 import { setupLevelStore } from './game/levelStore'
 import { setupWorld } from './game/world'
 import { setupHud } from './hud'
+import { setupCommunitySelector } from './game/communitySelector'
 import { setupLobbyDoors } from './game/lobbyDoors'
 import { setupSoloArea } from './game/soloArea'
 import { setupLobbyBoard } from './game/lobbyBoard'
@@ -31,6 +32,7 @@ export async function main() {
   const debugEditor = editorDebug()
   setupLocalization() // first: the setups below read the UI language for their 3D text
   setupWorld()
+  setupCommunitySelector()
   setupLobbyDoors()
   setupLobbySignage()
   setupLobbyBoard()

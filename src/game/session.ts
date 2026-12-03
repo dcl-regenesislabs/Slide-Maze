@@ -4,6 +4,8 @@ import { LEVELS } from './levels'
 // A plain mutable object is enough: React-ECS re-renders every frame.
 
 export interface Session {
+  communityOpen: boolean // selector owns the camera / controls without starting a game
+  communityLevelId: string | null // public community puzzle, distinct from an editor test
   inLobby: boolean // true until a level (or the editor) is opened
   levelIndex: number
   name: string
@@ -30,6 +32,8 @@ export interface Session {
 }
 
 export const session: Session = {
+  communityOpen: false,
+  communityLevelId: null,
   inLobby: true,
   levelIndex: 0,
   name: '',

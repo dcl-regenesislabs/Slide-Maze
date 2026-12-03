@@ -137,6 +137,7 @@ function outlineRing(o: number) {
 
 /** Ink outline all around, like the sprite lettering (no drop shadow). */
 export const OutlineLabel = (props: {
+  key?: string
   value: string
   fontSize: number
   color?: Color4

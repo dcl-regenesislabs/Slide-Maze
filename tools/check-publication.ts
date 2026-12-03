@@ -1,3 +1,5 @@
+import { CommunityRepository, CommunityStorage } from '../src/server/communityRepository'
+import { communityLevelKey, normalizePublished } from '../src/shared/community'
 import assert from 'node:assert/strict'
 import { LEVELS, levelCode } from '../src/game/levels'
 import { createState, push } from '../src/game/logic'
@@ -48,3 +50,28 @@ for(const level of LEVELS){
   assert.equal(testProof.runningProof,'','restart clears old pushes')
 }
 console.log('Publication: wallet suffix, unique revision IDs, verified playtest replay, invalid attempts and edit/restart invalidation passed.')
+
+// Integration: a verified revision is searchable immediately in a catalog
+// that was already loaded, and retrying it does not create a duplicate.
+const values=new Map<string,unknown>()
+const storage:CommunityStorage={
+  async getValues({prefix,offset,limit}){
+    const entries=[...values.entries()].filter(([key])=>key.startsWith(prefix))
+    return {data:entries.slice(offset,offset+limit).map(([key,value])=>({key,value})),pagination:{offset,total:entries.length}}
+  },
+  async set(key,value){values.set(key,value);return true}
+}
+const repo=new CommunityRepository(storage)
+assert.equal((await repo.page('',0,other)).total,0)
+const code=levelCode(LEVELS[0]),publicName=publicLevelName('New icy puzzle',owner)
+const record={id:publicLevelId(owner,publicName,code),owner,name:publicName,author:'Creator',code,publishedAt:Date.now()}
+assert.deepEqual(normalizePublished(record),record)
+assert.equal(await repo.publishVerified(record),true)
+assert.equal(await repo.publishVerified(record),true)
+assert.equal(values.size,1)
+assert.deepEqual(values.get(communityLevelKey(record.id)),record)
+const found=await repo.page('New icy puzzle',0,other)
+assert.equal(found.total,1)
+assert.equal(found.items[0].name,'New icy puzzle #ABCD')
+assert.equal((await repo.detail(record.id,other))?.code,code)
+console.log('Publication -> live Community Levels catalog integration passed.')

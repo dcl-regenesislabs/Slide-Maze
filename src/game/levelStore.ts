@@ -44,7 +44,7 @@ export const hasCreatorWallet=()=>validOwner(creatorAddress())
 export const proposedPublicName=()=>hasCreatorWallet()?publicLevelName(editor.levelName,creatorAddress()):''
 export const hasCompletedEditorTest=()=>!!testProof.proof&&testProof.code===editorCode()
 export const canPublishEditorLevel=()=>hasCompletedEditorTest()&&!!proposedPublicName()
-export const completedEditorTestRun=()=>session.solved&&session.levelIndex<0&&testProof.runningCode===session.code&&testProof.code===session.code&&hasCompletedEditorTest()
+export const completedEditorTestRun=()=>session.solved&&session.levelIndex<0&&session.communityLevelId===null&&testProof.runningCode===session.code&&testProof.code===session.code&&hasCompletedEditorTest()
 export function confirmPublication(){
   if(publishFeedback.phase!=='confirm'||!canPublishEditorLevel())return
   if(editorDebug()||!isStateSyncronized()){

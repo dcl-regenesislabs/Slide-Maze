@@ -2,6 +2,7 @@
 // scores finished levels (score.ts) and keeps the leaderboard in Scene Storage.
 // Every code is decoded and parsed here before it is stored, so storage only ever holds valid levels.
 
+import { setupCommunityServer } from './community'
 import { Storage } from '@dcl/sdk/server'
 import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
@@ -148,6 +149,7 @@ function reply(address: string, ok: boolean, message: string) {
 export function initServer() {
   console.log('[SERVER] Slide Maze server up')
   setupPublicationServer()
+  setupCommunityServer()
 
   // Sent once when a player connects: their progress, and their place on the board (which also brings players who
   // finished levels before scoring existed onto it).

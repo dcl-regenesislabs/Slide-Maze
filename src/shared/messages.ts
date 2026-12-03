@@ -16,6 +16,10 @@ export const Messages = {
   requestLeaderboard: Schemas.Map({ name: Schemas.String }), // name: repairs a board entry made before the profile loaded
   tutorialSeen: Schemas.Map({ v: Schemas.Int }), // the player closed the How to play panel: do not show it on arrival again
   setLanguage: Schemas.Map({ v: Schemas.Int }), // desktop language picker: 0 English, 1 Spanish, 2 Portuguese (src/i18n LANGS)
+  requestCommunityPage: Schemas.Map({ request: Schemas.Int, query: Schemas.String, offset: Schemas.Int }),
+  requestCommunityLevel: Schemas.Map({ request: Schemas.Int, id: Schemas.String }),
+  requestRandomCommunity: Schemas.Map({ request: Schemas.Int, exclude: Schemas.String }),
+  voteCommunity: Schemas.Map({ request: Schemas.Int, id: Schemas.String, vote: Schemas.Int }),
   // server -> client (each message must stay well under 13 KB, so the list carries names only and codes come one by one)
   levelList: Schemas.Map({ json: Schemas.String }),
   levelData: Schemas.Map({ id: Schemas.String, name: Schemas.String, code: Schemas.String }),
@@ -24,7 +28,10 @@ export const Messages = {
   progressData: Schemas.Map({ json: Schemas.String }), // { "<level index>": { m: best moves, t: best time ms, s: best points } }
   leaderboardData: Schemas.Map({ json: Schemas.String }), // { top: [{ n: name, s: points }], rank: 1-based or 0 }
   // sent with the progress: has this player seen How to play, and the UI language they picked (-1 = never picked)
-  tutorialState: Schemas.Map({ seen: Schemas.Boolean, lang: Schemas.Int })
+  tutorialState: Schemas.Map({ seen: Schemas.Boolean, lang: Schemas.Int }),
+  communityPage: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
+  communityLevel: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
+  communityVote: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String })
 }
 
 export const room = registerMessages(Messages)

@@ -3,10 +3,10 @@
 import { Dir, DIRS, DIR_DELTA, Level } from '../game/grid'
 import { canReachExit, createState, isSolved, push, reachable } from '../game/logic'
 import { cleanName, NAME_MAX } from './names'
+import type { PublishedCommunityLevel } from './community'
 
-export const PUBLIC_LEVEL_PREFIX = 'community-v1-level-'
 export const MAX_TEST_PUSHES = 1024
-export type PublicLevel = { id:string; owner:string; name:string; author:string; code:string; publishedAt:number }
+export type PublicLevel = PublishedCommunityLevel
 export const validOwner = (value:string) => /^0x[0-9a-f]{40}$/i.test(value)
 
 /** Keep the wallet suffix visible even when the catalog applies cleanName. */

@@ -1,9 +1,9 @@
-import { Storage } from '@dcl/sdk/server'
+import { publishVerifiedCommunityLevel } from './community'
 import { parseLevel } from '../game/grid'
 import { decodeLevelCode, encodeLevelCode } from '../game/levelCode'
 import { cleanName, shortAddress } from '../shared/names'
 import { room } from '../shared/messages'
-import { MAX_TEST_PUSHES, PUBLIC_LEVEL_PREFIX, PublicLevel, publicLevelId, publicLevelName, validOwner, verifyTestProof } from '../shared/publication'
+import { MAX_TEST_PUSHES, PublicLevel, publicLevelId, publicLevelName, validOwner, verifyTestProof } from '../shared/publication'
 
 const pending=new Set<string>()
 
@@ -23,16 +23,11 @@ export function setupPublicationServer() {
       catch{reply(false,'','','invalid');return}
       const code=encodeLevelCode(rows)
       if(!verifyTestProof(level,data.proof)){reply(false,'','','notSolved');return}
-      const id=publicLevelId(owner,name,code),key=PUBLIC_LEVEL_PREFIX+id
-      const existing=await Storage.get<PublicLevel>(key)
-      if(existing){
-        if(existing.owner!==owner||existing.name!==name||existing.code!==code){reply(false,'','','storage');return}
-        reply(true,id,name);return
-      }
-      // Compatible with the immutable community-v1 catalog. Retrying an
-      // identical revision returns its original ID; editing creates a new one.
+      const id=publicLevelId(owner,name,code)
+      // The existing catalog owns both persistence and its live in-memory
+      // index, so newly confirmed levels are immediately searchable.
       const record:PublicLevel={id,owner,name,author:cleanName(data.author)||shortAddress(owner),code,publishedAt:Date.now()}
-      if(!(await Storage.set(key,record))){reply(false,'','','storage');return}
+      if(!(await publishVerifiedCommunityLevel(record))){reply(false,'','','storage');return}
       reply(true,id,name)
     }catch(e){
       console.log('[SERVER] Publish failed:',String(e))

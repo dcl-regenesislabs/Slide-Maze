@@ -17,6 +17,7 @@ sprite, so `--check` can redraw the English labels and compare them with the ori
 Needs Pillow, numpy and scipy. The labels themselves live in LABELS below; keep them in step with src/i18n/*.ts.
 """
 import os
+import runpy
 import sys
 import tempfile
 import numpy as np
@@ -542,6 +543,7 @@ def main():
                 f.write(f"  '{k}': [{sizes[k][0]}, {sizes[k][1]}],\n")
             f.write('}\n')
         print(f'wrote {len(sizes)} sprites to {OUT} and their sizes to {ts}')
+    runpy.run_path(os.path.join(ROOT, 'tools/community-ui-sprites.py'))['main'](check)
 
 
 if __name__ == '__main__':

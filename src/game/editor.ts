@@ -151,7 +151,7 @@ const STARTER = ['#######', '#.....#', '#.....#', '#.....#', '#.....#', '#..@..#
  * goes on with that level, history included.
  */
 export function openEditor() {
-  if (!EDITOR_ENABLED) return // the editor is out of the game
+  if (!EDITOR_ENABLED || session.communityOpen || session.communityLevelId!==null) return // never edit a public community revision
   const fromLobby = session.inLobby
   const backFromTest = !fromLobby && session.levelIndex < 0 // a custom level is running: the one being made
   if (fromLobby) {

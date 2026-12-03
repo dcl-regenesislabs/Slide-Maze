@@ -31,3 +31,6 @@ assets/images/revamp/i18n/sizes.json
 # Editor design references, not runtime textures.
 design/editor-ui-mockup.html
 design/editor-*.png
+# Offline source atlases; English GLBs are self-contained, localized material overrides
+# use the cropped PNGs in Lobby/signage-textures instead.
+assets/models/Lobby/textures/*

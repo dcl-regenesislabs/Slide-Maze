@@ -21,7 +21,7 @@ import { editor, progress, session } from './session'
 import { mobile } from '../hud/platform'
 import { editorBoardScale } from '../hud/editorLayout'
 import { changedEditorCells } from './editorOps'
-import { finishTestProof, recordTestPush, resetTestProof } from './testProof'
+import { cancelTestRun, finishTestProof, recordTestPush, resetTestProof } from './testProof'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { t } from '../i18n'
 
@@ -126,7 +126,7 @@ interface Runtime {
 let rt: Runtime | null = null
 /** Bumped every time a level is built (also on restart), so other modules can tell a fresh level from the one they knew. */
 export let levelGen = 0
-let active: { level: Level; index: number } = { level: LEVELS[0], index: 0 } // index -1 = a custom (editor) level
+let active: { level: Level; index: number; communityId: string | null } = { level: LEVELS[0], index: 0, communityId: null } // index -1 = a custom (editor) level
 
 /**
  * The effort of a push in progress, for the push animation / sound / dust: `active` is true from the moment the avatar
@@ -484,7 +484,7 @@ function buildEditorBoard(level:Level,index:number) {
     buildEditorFrame(rt)
   }
   const r=rt,canvas=r.editorCanvas!
-  active={level,index}
+  active={level,index,communityId:null}
   r.level=level;r.state=createState(level)
   for(const {x,y} of changedEditorCells(canvas.rows,level.rows)){
     for(const entity of canvas.cells[y][x])engine.removeEntity(entity)
@@ -535,11 +535,11 @@ function editorCell(level:Level,x:number,y:number):Entity[]{
   return out
 }
 
-function buildLevel(level: Level, index: number) {
+function buildLevel(level: Level, index: number, communityId: string | null = null) {
   if(editor.open){buildEditorBoard(level,index);return}
   clearLevel()
   clearFx()
-  active = { level, index }
+  active = { level, index, communityId }
   const r=makeRuntime(level)
   rt = r
   levelGen++
@@ -614,13 +614,14 @@ function buildLevel(level: Level, index: number) {
   r.ceiling=buildCeiling(ring)
   r.entities.push(...buildWallRing(ring, index + 7),...r.ceiling,...buildCrystals(ring, index + 7))
   setLevelCeilingVisible(!topDownView.on)
-  resetLevelSession(level,index)
+  resetLevelSession(level,index,communityId)
   refreshPlates(false)
   startWind(rt.fans.filter((f) => f.len >= 1), FLOOR_TOP + 1)
 }
 
-function resetLevelSession(level:Level,index:number){
+function resetLevelSession(level:Level,index:number,communityId:string|null=null){
   session.inLobby = false
+  session.communityLevelId = communityId
   session.unlocked = false
   session.stuck = false
   session.advancing = false
@@ -629,7 +630,8 @@ function resetLevelSession(level:Level,index:number){
   session.levelIndex = index
   session.name = level.name
   session.code = levelCode(level)
-  if (!editor.open && index < 0) resetTestProof(session.code)
+  if (!editor.open && index < 0 && communityId===null) resetTestProof(session.code)
+  else if (!editor.open) cancelTestRun()
   session.moves = 0
   session.startedAt = 0
   session.finishedAt = 0
@@ -1102,7 +1104,7 @@ function hintSystem() {
 
 // ---- Actions the HUD / editor call ----
 export function restartLevel() {
-  buildLevel(active.level, active.index)
+  buildLevel(active.level, active.index, active.communityId)
   teleportToStart()
 }
 
@@ -1111,18 +1113,29 @@ export function loadLevel(index: number) {
   return teleportToStart()
 }
 
+/** Restore the lobby inside an already running transition (community entry/exit also uses it). */
+export function resetToLobby() {
+  cancelTestRun()
+  clearLevel()
+  clearFx()
+  session.inLobby = true
+  session.menuOpen = false
+  session.codeOpen = false
+  session.solved = false
+  session.communityLevelId = null
+  session.levelIndex = 0
+  return movePlayerTo({ newRelativePosition: LOBBY_SPAWN, cameraTarget: Vector3.create(LOBBY_SPAWN.x, 2, LOBBY_SPAWN.z + 10) })
+}
+
 /** Leave the current level and go back to the lobby. */
 export function returnToLobby() {
-  beginPortalTransition(() => {
-    clearLevel()
-    clearFx()
-    session.inLobby = true
-    session.menuOpen = false
-    session.codeOpen = false
-    session.solved = false
-    session.levelIndex = 0
-    return movePlayerTo({ newRelativePosition: LOBBY_SPAWN, cameraTarget: Vector3.create(LOBBY_SPAWN.x, 2, LOBBY_SPAWN.z + 10) })
-  })
+  beginPortalTransition(resetToLobby)
+}
+
+/** Public community play. It has no official-level score or editor ownership. */
+export function loadCommunityLevel(level: Level, id: string) {
+  buildLevel(level, -1, id)
+  return teleportToStart()
 }
 
 /** Show a level that is not one of the shipped ones (the editor's working copy). Does not move the player. */
@@ -1154,7 +1167,7 @@ export function copyLevelCode() {
 
 // While editing, a fall just rebuilds the level in place instead of yanking the camera back to the start.
 function resetAfterFall() {
-  if (editor.open) buildLevel(active.level, active.index)
+  if (editor.open) buildLevel(active.level, active.index, active.communityId)
   else restartLevel()
 }
 
@@ -1166,7 +1179,7 @@ function startPush(index: number, dir: Dir) {
     rt.cooldown = PUSH_COOLDOWN
     return
   }
-  if (!editor.open && session.levelIndex < 0) recordTestPush(session.code,index,dir,res.fell)
+  if (!editor.open && session.levelIndex < 0 && session.communityLevelId===null) recordTestPush(session.code,index,dir,res.fell)
   if (rt.bounce && rt.bounce.index === index) endBounce() // pushed again before it finished settling
   const from = Transform.get(rt.blocks[index]).position
   const pts = [Vector3.clone(from), ...res.path.map((p) => tileCentre(p, rt!.level, FLOOR_TOP + BLOCK_SIZE / 2))]
@@ -1411,7 +1424,7 @@ function completeLevel() {
   session.completedAt = Date.now()
   if (!session.finishedAt) session.finishedAt = session.completedAt // levels finished without covering a plate (e.g. tests)
   const ms = session.finishedAt - session.startedAt
-  if (session.levelIndex < 0) finishTestProof(session.code)
+  if (session.levelIndex < 0 && session.communityLevelId===null) finishTestProof(session.code)
   if (session.levelIndex >= 0) {
     const pr = progress[session.levelIndex]
     // the same score the server will record (it scores the reported moves and time with score.ts too)

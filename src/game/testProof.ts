@@ -21,7 +21,8 @@ export function finishTestProof(code:string) {
     testProof.code=code;testProof.proof=testProof.runningProof
   }
 }
+export function cancelTestRun(){testProof.runningCode='';testProof.runningProof='';testProof.invalid=false}
 export function leaveTestProof(currentCode:string) {
-  testProof.runningCode=''
+  cancelTestRun()
   if(testProof.code!==currentCode){testProof.code='';testProof.proof=''}
 }

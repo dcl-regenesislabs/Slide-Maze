@@ -16,9 +16,10 @@ export function setupSoloArea() {
   let area: Entity | null = null
   let hidesMe = false
   engine.addSystem(() => {
-    const want = !session.inLobby
+    const want = !session.inLobby || session.communityOpen
+    const hideMe = topDownView.on || session.communityOpen
     // in the top-down view the player's own avatar is hidden too (the puzzle is played from above, not walked)
-    if (area !== null && want && hidesMe !== topDownView.on) {
+    if (area !== null && want && hidesMe !== hideMe) {
       engine.removeEntity(area)
       area = null
     }
@@ -31,12 +32,12 @@ export function setupSoloArea() {
     // Without our own id the area would hide us too; wait until the player data is in.
     const me = getPlayer()?.userId
     if (!me) return
-    hidesMe = topDownView.on
+    hidesMe = hideMe
     area = engine.addEntity()
     Transform.create(area, { position: CENTER })
     AvatarModifierArea.create(area, {
       area: SIZE,
-      excludeIds: topDownView.on ? [] : [me],
+      excludeIds: hideMe ? [] : [me],
       modifiers: [AvatarModifierType.AMT_HIDE_AVATARS, AvatarModifierType.AMT_HIDE_NAMETAGS, AvatarModifierType.AMT_DISABLE_PASSPORTS]
     })
   })
