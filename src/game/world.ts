@@ -122,7 +122,7 @@ interface Runtime {
 let rt: Runtime | null = null
 /** Bumped every time a level is built (also on restart), so other modules can tell a fresh level from the one they knew. */
 export let levelGen = 0
-let active: { level: Level; index: number } = { level: LEVELS[0], index: 0 } // index -1 = a custom (editor) level
+let active: { level: Level; index: number; communityId: string | null } = { level: LEVELS[0], index: 0, communityId: null } // index -1 = a custom (editor) level
 
 /**
  * The effort of a push in progress, for the push animation / sound / dust: `active` is true from the moment the avatar
@@ -454,10 +454,10 @@ function clearLevel() {
   rt = null
 }
 
-function buildLevel(level: Level, index: number) {
+function buildLevel(level: Level, index: number, communityId: string | null = null) {
   clearLevel()
   clearFx()
-  active = { level, index }
+  active = { level, index, communityId }
   const r: Runtime = {
     level,
     state: createState(level),
@@ -555,6 +555,7 @@ function buildLevel(level: Level, index: number) {
   }
 
   session.inLobby = false
+  session.communityLevelId = communityId
   session.unlocked = false
   session.stuck = false
   session.advancing = false
@@ -1145,7 +1146,7 @@ function hintSystem() {
 
 // ---- Actions the HUD / editor call ----
 export function restartLevel() {
-  buildLevel(active.level, active.index)
+  buildLevel(active.level, active.index, active.communityId)
   teleportToStart()
 }
 
@@ -1154,18 +1155,28 @@ export function loadLevel(index: number) {
   return teleportToStart()
 }
 
+/** Restore the lobby inside an already running transition (community entry/exit also uses it). */
+export function resetToLobby() {
+  clearLevel()
+  clearFx()
+  session.inLobby = true
+  session.menuOpen = false
+  session.codeOpen = false
+  session.solved = false
+  session.communityLevelId = null
+  session.levelIndex = 0
+  return movePlayerTo({ newRelativePosition: LOBBY_SPAWN, cameraTarget: Vector3.create(LOBBY_SPAWN.x, 2, LOBBY_SPAWN.z + 10) })
+}
+
 /** Leave the current level and go back to the lobby. */
 export function returnToLobby() {
-  beginPortalTransition(() => {
-    clearLevel()
-    clearFx()
-    session.inLobby = true
-    session.menuOpen = false
-    session.codeOpen = false
-    session.solved = false
-    session.levelIndex = 0
-    return movePlayerTo({ newRelativePosition: LOBBY_SPAWN, cameraTarget: Vector3.create(LOBBY_SPAWN.x, 2, LOBBY_SPAWN.z + 10) })
-  })
+  beginPortalTransition(resetToLobby)
+}
+
+/** Public community play. It has no official-level score or editor ownership. */
+export function loadCommunityLevel(level: Level, id: string) {
+  buildLevel(level, -1, id)
+  return teleportToStart()
 }
 
 /** Show a level that is not one of the shipped ones (the editor's working copy). Does not move the player. */
@@ -1197,7 +1208,7 @@ export function copyLevelCode() {
 
 // While editing, a fall just rebuilds the level in place instead of yanking the camera back to the start.
 function resetAfterFall() {
-  if (editor.open) buildLevel(active.level, active.index)
+  if (editor.open) buildLevel(active.level, active.index, active.communityId)
   else restartLevel()
 }
 

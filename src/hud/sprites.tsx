@@ -194,6 +194,21 @@ export const Img = (props: { key?: string; file: string; h: number; w?: number; 
 }
 
 const DIGIT_FILE: Record<string, string> = { ':': 'colon', '.': 'dot', '/': 'slash' }
+/** Fit a number into a HUD slot using the same sprite advances as Digits.
+ * Use the widest digit so the clock does not change scale on each tick. */
+export function fitDigitHeight(text: string, maxHeight: number, maxWidth: number, gap = .3) {
+  const chars = text.replace(/\d/g, '8').split('').filter(c => c === ' ' || /[0-9:./]/.test(c))
+  for (let h = maxHeight; h > 1; h--) {
+    const tuck = Math.round(h * .085)
+    const width = chars.reduce((sum, c, i) => {
+      if (c === ' ') return sum
+      const [w, ph] = sizeOf(`digits/digit_${DIGIT_FILE[c] ?? c}.png`)
+      return sum + Math.round(h * w / ph) - (i === 0 ? 0 : tuck) + (chars[i - 1] === ' ' ? Math.round(h * gap) : 0)
+    }, 0)
+    if (width <= maxWidth) return h
+  }
+  return 1
+}
 /** Number / time drawn with the game's digit sprites. `h` is the sprite height; glyphs are tucked together. */
 /** `gap` is the extra room a space adds, as a share of the digit height (0.3 by default; small for thousands). */
 export const Digits = (props: { text: string; h: number; gap?: number; margin?: { top?: number; bottom?: number } }) => {
