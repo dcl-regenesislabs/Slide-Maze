@@ -28,3 +28,5 @@ assets/images/revamp/icons/icon_view_3d.png
 # localization generator and its intermediate catalogue (not loaded at runtime)
 *.py
 assets/images/revamp/i18n/sizes.json
+# Offline source atlases; every lobby sign GLB embeds its own cropped texture.
+assets/models/Lobby/textures/*

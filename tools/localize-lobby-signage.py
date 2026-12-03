@@ -2,8 +2,8 @@
 """Rebuild the localized lobby model textures from the original painted art.
 
 Requires Pillow, NumPy and SciPy. Run this script before committing generated model assets;
---check verifies they are reproducible. All portal models share one atlas per language.
-The GLB meshes, UVs, materials and colliders are preserved; only the image URI changes.
+--check verifies they are reproducible. Each portal embeds only its own cropped atlas band.
+The GLB mesh positions, materials and colliders are preserved; UVs are remapped to the crop.
 """
 import argparse
 import io
@@ -32,34 +32,67 @@ def read_glb(path):
     assert kind == 0x004E4942
     return doc, data[28+size:28+size+n]
 
-def source_image(path):
+def embedded_model(path, image_bytes, portal=None):
     doc, binary = read_glb(path)
-    img = doc['images'][0]
-    if 'uri' in img:
-        return (path.parent / img['uri']).read_bytes()
-    view = doc['bufferViews'][img['bufferView']]
-    start = view.get('byteOffset', 0)
-    return binary[start:start+view['byteLength']]
-
-def external_model(path, uri):
-    doc, binary = read_glb(path)
+    binary = bytearray(binary[:doc['buffers'][0]['byteLength']])
     img = doc['images'][0]
     if 'bufferView' in img:
         index = img.pop('bufferView')
         assert index == len(doc['bufferViews'])-1, 'Expected last bufferView to be the image'
         view = doc['bufferViews'].pop()
         binary = binary[:view.get('byteOffset', 0)]
-    # URI image resources must not declare MIME type on the glTF image.
+    img.pop('uri', None)
     img.pop('mimeType', None)
-    img['uri'] = uri
-    binary = binary[:doc['buffers'][0]['byteLength']]
+
+    if portal is not None:
+        atlas = Image.open(io.BytesIO(image_bytes)).convert('RGBA')
+        # Original UVs point into a vertical strip of the common atlas. Crop that strip
+        # with two pixels of padding and remap the V coordinate once. Store the bounds
+        # so subsequent generator runs remain reproducible.
+        meta = doc.setdefault('extras', {})
+        accessor = doc['accessors'][doc['meshes'][0]['primitives'][0]['attributes']['TEXCOORD_0']]
+        view = doc['bufferViews'][accessor['bufferView']]
+        assert accessor['componentType'] == 5126 and accessor['type'] == 'VEC2'
+        offset = view.get('byteOffset',0)+accessor.get('byteOffset',0)
+        stride = view.get('byteStride',8)
+        if 'portalAtlasCrop' not in meta:
+            uv = [struct.unpack_from('<ff',binary,offset+i*stride) for i in range(accessor['count'])]
+            y0 = max(0,int(np.floor(min(v for _,v in uv)*atlas.height))-2)
+            y1 = min(atlas.height,int(np.ceil(max(v for _,v in uv)*atlas.height))+2)
+            meta['portalAtlasCrop'] = [y0,y1]
+            for i,(u,v) in enumerate(uv):
+                struct.pack_into('<ff',binary,offset+i*stride,u,(v*atlas.height-y0)/(y1-y0))
+        y0,y1=meta['portalAtlasCrop']
+        image_bytes=png(atlas.crop((0,y0,atlas.width,y1)))
+        # These are painted signs, not transparent glass. A cutout writes depth normally
+        # and avoids renderer-dependent transparent sorting. Unlit keeps the actual lettering
+        # readable even where a doorway is in shadow or mobile disables scene lights.
+    used=doc.setdefault('extensionsUsed', [])
+    if 'KHR_materials_unlit' not in used:
+        used.append('KHR_materials_unlit')
+    for material in doc['materials']:
+        if portal is not None:
+            material['alphaMode']='MASK'
+            material['alphaCutoff']=0.25
+        material.setdefault('extensions', {})['KHR_materials_unlit']={}
+    # Unique resource names avoid aliasing across different sign assets in asset-bundle pipelines.
+    img['name']=path.stem+'_paint'
+    for material in doc['materials']:
+        material['name']=path.stem+'_paint'
+
+
+    binary.extend(b'\0' * (-len(binary)%4))
+    img['bufferView']=len(doc['bufferViews'])
+    img['mimeType']='image/png'
+    doc['bufferViews'].append({'buffer':0,'byteOffset':len(binary),'byteLength':len(image_bytes)})
+    binary.extend(image_bytes)
     doc['buffers'][0]['byteLength'] = len(binary)
     payload = json.dumps(doc, separators=(',', ':'), ensure_ascii=False).encode()
     payload += b' ' * (-len(payload)%4)
-    binary += b'\0' * (-len(binary)%4)
+    binary.extend(b'\0' * (-len(binary)%4))
     return (struct.pack('<4sII', b'glTF', 2, 28+len(payload)+len(binary)) +
             struct.pack('<II', len(payload), 0x4e4f534a) + payload +
-            struct.pack('<II', len(binary), 0x004e4942) + binary)
+            struct.pack('<II', len(binary), 0x004e4942) + bytes(binary))
 
 def png(im):
     dst=io.BytesIO()
@@ -186,9 +219,9 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--check',action='store_true')
     args=parser.parse_args()
-    original_portal=source_image(MODELS/'LevelsPanel.glb')
-    original_board=source_image(MODELS/'Leaderboard.glb')
-    assert all(source_image(MODELS/f'{p}.glb')==original_portal for p in PORTALS)
+    # Source atlases remain offline build inputs, never required by the Explorer.
+    original_portal=(TEXTURES/'portal-en.png').read_bytes()
+    original_board=(TEXTURES/'leaderboard-en.png').read_bytes()
     portal=Image.open(io.BytesIO(original_portal)).convert('RGBA')
     board=Image.open(io.BytesIO(original_board)).convert('RGBA')
     glyphs=make_rank_glyphs(painted_glyphs(portal))
@@ -203,10 +236,10 @@ def main():
     for name in (*PORTALS,'Leaderboard'):
         base=MODELS/f'{name}.glb'
         texture='leaderboard' if name=='Leaderboard' else 'portal'
-        variants=('en','ranking') if name=='Leaderboard' else LANGS
+        variants=('en','ranking') if name=='Leaderboard' else ('en',) if name=='EditorPanel' else LANGS
         for variant in variants:
             path=base if variant=='en' else MODELS/f'{name}.{variant}.glb'
-            files[path]=external_model(base,f'textures/{texture}-{variant}.png')
+            files[path]=embedded_model(base,files[TEXTURES/f'{texture}-{variant}.png'],portal=name if name in PORTALS else None)
     if args.check:
         changed=[str(p.relative_to(ROOT)) for p,data in files.items() if not p.is_file() or p.read_bytes()!=data]
         if changed:
