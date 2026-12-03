@@ -16,8 +16,8 @@ export function setupSoloArea() {
   let area: Entity | null = null
   let hidesMe = false
   engine.addSystem(() => {
-    const want = !session.inLobby || session.communityOpen
-    const hideMe = topDownView.on || session.communityOpen
+    const want = !session.inLobby || session.communityOpen || session.lobbyTour
+    const hideMe = topDownView.on || session.communityOpen || session.lobbyTour
     // in the top-down view the player's own avatar is hidden too (the puzzle is played from above, not walked)
     if (area !== null && want && hidesMe !== hideMe) {
       engine.removeEntity(area)

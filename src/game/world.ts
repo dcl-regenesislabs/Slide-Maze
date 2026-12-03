@@ -1143,6 +1143,16 @@ export function resetToLobby() {
   return movePlayerTo({ newRelativePosition: LOBBY_SPAWN, cameraTarget: Vector3.create(LOBBY_SPAWN.x, 2, LOBBY_SPAWN.z + 10) })
 }
 
+// Where the avatar waits while its player is in a room with no avatar of its own (the editor, the community selector):
+// on the cave floor under the levels, out of sight of the lobby. Left standing in the lobby instead, it looked frozen
+// there to everyone else (issue #65). resetToLobby brings it back to the lobby spawn.
+const PARKING = Vector3.create(ORIGIN.x, 0.3, ORIGIN.z)
+
+/** Move the avatar out of the lobby to the parking spot (see PARKING). */
+export function parkAvatarAway() {
+  return movePlayerTo({ newRelativePosition: PARKING })
+}
+
 /** Leave the current level and go back to the lobby. */
 export function returnToLobby() {
   beginPortalTransition(resetToLobby)
@@ -1659,7 +1669,7 @@ function playerFallSystem(dt: number) {
   if (!rt) return
   if (editor.open) {
     rt.resetIn = 0 // no level restart while editing: just put the player back on the level
-    if (topDownView.on) return // editing from above: the avatar is parked (in the lobby) and hidden
+    if (topDownView.on) return // editing from above: the avatar is parked out of the way (parkAvatarAway) and hidden
     if (editorRescueIn > 0) editorRescueIn -= dt
     if (editorRescueIn <= 0 && Transform.has(engine.PlayerEntity)) {
       const p = Transform.get(engine.PlayerEntity).position

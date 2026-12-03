@@ -116,6 +116,11 @@ const st = {
   anim: ''
 }
 
+/** Live subjects for the lobby tour's close-up, without altering the penguin AI. */
+export function lobbyPenguinFrame() {
+  return {penguin:Vector3.clone(st.pos),cube:Vector3.clone(st.cubePos)}
+}
+
 export function setupLobbyPenguin() {
   st.cube = engine.addEntity()
   Transform.create(st.cube, { position: cubeWorld(), scale: Vector3.create(CUBE_SIZE / 2.7, CUBE_SIZE / 2.7, CUBE_SIZE / 2.7) })

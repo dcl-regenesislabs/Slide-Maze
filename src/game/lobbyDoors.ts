@@ -27,7 +27,7 @@ const GLOW_ON = 1.6
 const GLOW_TIME = 0.6 // seconds for the runes to light up (and to go dark again)
 const OPEN_TIME = 1 // length of the DoorOpen clip in ExitDoor.glb
 
-type Role = 'levels' | 'community' | 'editor'
+export type Role = 'levels' | 'community' | 'editor'
 // Confirmed against main.composite: each entity is under its matching sign.
 const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Community Levels', editor: 'Door Editor' }
 /** Which doors work. The others are kept as scenery: shut, dark and blocking. */
@@ -73,11 +73,14 @@ function findDoors(): [Role, Entity][] {
   return found.slice(0, 3).map((f, i) => [roles[i], f.e])
 }
 
-/** Where the Levels door stands (its base) and which way the lobby is from it; null until the doors are set up. */
-export function levelsDoorFrame(): { pos: Vector3; inward: Vector3 } | null {
-  const door = doors.find((d) => d.role === 'levels')
+/** Where a named lobby door stands and which direction faces the lobby. */
+export function lobbyDoorFrame(role:Role): { pos: Vector3; inward: Vector3 } | null {
+  const door = doors.find((d) => d.role === role)
   return door && Transform.has(door.entity) ? { pos: Transform.get(door.entity).position, inward: door.inward } : null
 }
+
+export const levelsDoorFrame=()=>lobbyDoorFrame('levels')
+export const levelsDoorIsOpen=()=>doors.some(d=>d.role==='levels'&&d.open>=1)
 
 /** Light up and open the Levels door whoever is near (true), or hand it back to the player's distance (false). */
 export function holdLevelsDoorOpen(on: boolean) {
@@ -173,7 +176,7 @@ function lobbyDoorSystem(dt: number) {
       st.speed = -1 // the clip plays backwards
       st.shouldReset = false
     }
-    if (session.inLobby && !session.communityOpen && d.inside && !d.used && d.open >= 1 && !portalTransition.active) {
+    if (session.inLobby && !session.communityOpen && !session.lobbyTour && d.inside && !d.used && d.open >= 1 && !portalTransition.active) {
       d.used = true
       beginPortalTransition(actions[d.role])
     }

@@ -8,7 +8,7 @@ import { engine, InputAction, inputSystem, PointerEventType } from '@dcl/sdk/ecs
 import { mobile } from '../hud/platform'
 import { t } from '../i18n'
 import { copyToClipboard } from '~system/RestrictedActions'
-import { activeLevel, buildCustom, loadLevel, returnToLobby, teleportToStart } from './world'
+import { activeLevel, buildCustom, loadLevel, parkAvatarAway, returnToLobby, teleportToStart } from './world'
 import { enterTopDown, exitTopDown, fitEditorView, topDownView } from './topDown'
 import { Level, parseLevel } from './grid'
 import { Edge, fillRect, flipHorizontal, flipVertical, growEdgeRows, rotateRight } from './editorOps'
@@ -190,8 +190,10 @@ export function openEditor() {
   session.codeOpen = false
   say('info','')
   refresh()
-  // edit from above (the avatar stays where it is, hidden and frozen)
+  // edit from above; the avatar is hidden and frozen, and when it came from the lobby it is moved out of it, so the
+  // players there do not see it standing still (issue #65)
   if (!topDownView.on) enterTopDown()
+  if (fromLobby) void parkAvatarAway()
 }
 
 /** Leave the editor and go back to where it was opened from (the lobby, or the shipped level). */

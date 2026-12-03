@@ -174,7 +174,7 @@ export const PT: Record<string, string> = {
   'mine.edit': 'Editar',
   'mine.delete': 'Apagar',
   'mine.refresh': 'Atualizar',
-  'mine.offlineDebug': 'Editor de teste offline: funções do servidor desativadas.',
+  'mine.offlineDebug': 'Modo de teste offline: funções do servidor desativadas.',
   'mine.connecting': 'Conectando ao servidor... tente de novo em um instante.',
   'mine.asleep': 'O servidor ainda não responde. Pode levar uns 15 segundos para acordar. Tente de novo.',
 
@@ -202,9 +202,12 @@ export const PT: Record<string, string> = {
   'welcome.goal': 'Leve-o até a <b>placa brilhante</b> com o <b>menor número de jogadas</b> possível!',
 
   // ---- first-visit tutorial
-  'intro.greet.1': "Oi, você chegou! Sou Juno. Nossa expedição veio até esta caverna congelada, e aqui embaixo tudo desliza.",
-  'intro.greet.2': "A caverna está cheia de labirintos de gelo. Vou mostrar como funcionam.",
-  'intro.greet.3': "Vou abrir a porta de NÍVEIS para você. Nos vemos lá dentro!",
+  'intro.greet.1': "Oi, você chegou! Sou Juno. Bem-vindo à nossa base de expedição.",
+  'intro.greet.2': "Descobrimos esta caverna congelada numa expedição. Está cheia de labirintos... e alguns segredos.",
+  'intro.greet.3': "Por esta porta você pode criar seus próprios labirintos, testá-los e publicá-los para outros exploradores.",
+  'intro.greet.4': "Aqui estão os níveis criados por outros jogadores. Procure, jogue e vote nos seus favoritos!",
+  'intro.greet.5': "E aquele pinguim? Encontramos ele numa expedição, movendo um cubo. Cuidado... ele não é muito amigável.",
+  'intro.greet.6': "Mas vamos explorar tudo isso depois. Primeiro, vamos praticar! Vou abrir a porta de Níveis.",
   'intro.shot.1': "Este é seu primeiro labirinto. Deixe-me mostrar tudo!",
   'intro.shot.2': "Este é um bloco de gelo. Empurre-o e ele deslizará até algo pará-lo.",
   'intro.shot.3': "Você precisa empurrar o bloco até esta placa no chão.",
