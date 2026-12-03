@@ -2,7 +2,8 @@ import ReactEcs, { ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { DIR_DELTA, Dir } from '../game/grid'
-import { session } from '../game/session'
+import { editor, session } from '../game/session'
+import { paint, refreshCursor } from '../game/editor'
 import { legalDirs, screenAspect, tapArrow, tapBlock, tileScreenHeight, toScreen, topDownUi, topDownView } from '../game/topDown'
 import { levelGeometry, playView } from '../game/world'
 import { REV } from './sprites'
@@ -44,8 +45,59 @@ const boxAt = (left: number, top: number, hPct: number) => {
   }
 }
 
+const CELL_LINE = Color4.create(1, 1, 1, 0.18)
+const CELL_HOVER = Color4.create(1, 0.76, 0.24, 1)
+const ANCHOR = Color4.create(0.3, 0.9, 1, 1)
+
+/**
+ * The editor's paint surface: one button over every tile of the level (seen from above), with a faint outline. Clicking
+ * (tapping) one paints it with the selected item; hovering it moves the editor cursor (the 3D highlight and preview).
+ */
+const EditorCells = () => {
+  const view = playView()
+  if (!view || !editor.rows.length) return null
+  const { origin, tile, floorTop } = levelGeometry()
+  const h = editor.rows.length
+  const w = editor.rows[0].length
+  const tileH = tileScreenHeight(floorTop)
+  const cells = []
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const at = toScreen({ x: origin.x + (x - (w - 1) / 2) * tile, y: floorTop, z: origin.z + ((h - 1) / 2 - y) * tile })
+      if (!at) continue
+      const on = editor.hover?.x === x && editor.hover?.y === y
+      const anchor = editor.anchor?.x === x && editor.anchor?.y === y
+      cells.push(
+        <UiEntity
+          key={`ed-cell-${x}-${y}`}
+          uiTransform={{ ...boxAt(at.left, at.top, tileH * 0.98), borderWidth: on || anchor ? 3 : 1, borderColor: anchor ? ANCHOR : on ? CELL_HOVER : CELL_LINE, pointerFilter: 'block' }}
+          uiBackground={{ color: CLEAR }}
+          onMouseDown={() => {
+            editor.hover = { x, y } // on a phone there is no hover: the last tapped tile is the one F / the eraser acts on
+            paint(x, y)
+            refreshCursor()
+          }}
+          onMouseEnter={() => {
+            editor.hover = { x, y }
+            refreshCursor()
+          }}
+          onMouseLeave={() => {
+            if (editor.hover?.x === x && editor.hover?.y === y) {
+              editor.hover = null
+              refreshCursor()
+            }
+          }}
+        />
+      )
+    }
+  }
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { top: 0, left: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}>{cells}</UiEntity>
+}
+
 export const TopDownOverlay = () => {
-  if (!topDownView.on || session.inLobby || session.solved || session.menuOpen) return null
+  if (!topDownView.on || session.inLobby || session.menuOpen) return null
+  if (editor.open) return <EditorCells />
+  if (session.solved) return null
   const view = playView()
   if (!view) return null
   const { tile, blockSize, floorTop } = levelGeometry()

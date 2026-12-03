@@ -13,7 +13,8 @@ import { engine, Entity, InputModifier, MainCamera, Transform, UiCanvasInformati
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { DIRS, DIR_DELTA, Dir, Pt } from './grid'
 import { canReachExit, push, reachable } from './logic'
-import { session } from './session'
+import { editor, session } from './session'
+import { mobile } from '../hud/platform'
 import { avatarTile, completeFromTopDown, levelGen, levelGeometry, placeAvatarOn, playView, pushEmoteActive, pushFromTopDown, topDownView } from './world'
 import { t } from '../i18n'
 
@@ -36,7 +37,7 @@ export function toggleTopDown() {
   else enterTopDown()
 }
 
-function enterTopDown() {
+export function enterTopDown() {
   const view = playView()
   if (!view || session.inLobby) return
   camera ??= engine.addEntity()
@@ -53,14 +54,17 @@ function enterTopDown() {
   freeze(true)
 }
 
-/** Back to the normal camera, with the avatar placed where the hidden player was. */
-export function exitTopDown() {
+/**
+ * Back to the normal camera, with the avatar placed where the hidden player was (unless `placeAvatar` is false: the
+ * caller is about to move the avatar itself, e.g. back to the lobby).
+ */
+export function exitTopDown(placeAvatar = true) {
   if (!topDownView.on) return
   topDownView.on = false
   topDownUi.selected = -1
   if (MainCamera.has(engine.CameraEntity)) MainCamera.getMutable(engine.CameraEntity).virtualCameraEntity = undefined
   if (!pushEmoteActive()) freeze(false)
-  if (playView() && !session.inLobby) placeAvatarOn(topDownView.player)
+  if (placeAvatar && playView() && !session.inLobby) placeAvatarOn(topDownView.player)
 }
 
 const freeze = (on: boolean) => {
@@ -86,8 +90,37 @@ function cameraHeight() {
   return Math.max(halfZ / tanV, halfX / (tanV * screenAspect()))
 }
 
+/**
+ * The part of the screen the level should fill while editing, as shares of the screen width / height kept free on each
+ * side: the editor panel sits on the right and the tile bar (or the phone's tile card) along the bottom.
+ */
+const EDITOR_FRAME = { desktop: { left: 0.03, right: 0.21, top: 0.05, bottom: 0.13 }, phone: { left: 0.04, right: 0.12, top: 0.15, bottom: 0.3 } }
+const EDITOR_MARGIN_TILES = 0.6
+
+/** Straight down, the whole level (plus a margin) inside the free part of the screen, centred in it. */
+function editorCamera() {
+  const { origin, floorTop, tile } = levelGeometry()
+  const view = playView()
+  const f = mobile() ? EDITOR_FRAME.phone : EDITOR_FRAME.desktop
+  const halfX = (((view ? view.level.width : 8) + EDITOR_MARGIN_TILES * 2) * tile) / 2
+  const halfZ = (((view ? view.level.height : 8) + EDITOR_MARGIN_TILES * 2) * tile) / 2
+  const tanV = Math.tan(((FOV / 2) * Math.PI) / 180)
+  const aspect = screenAspect()
+  const fw = Math.max(0.2, 1 - f.left - f.right)
+  const fh = Math.max(0.2, 1 - f.top - f.bottom)
+  // the screen spans -1..1 both ways; the free part's centre, and how far a metre at the floor moves on screen
+  const depth = Math.max(halfX / (tanV * aspect * fw), halfZ / (tanV * fh))
+  const cx = f.left - f.right
+  const cy = f.bottom - f.top // up is +z
+  return {
+    position: Vector3.create(origin.x - cx * depth * tanV * aspect, floorTop + depth, origin.z - cy * depth * tanV),
+    rotation: Quaternion.fromEulerDegrees(90, 0, 0)
+  }
+}
+
 /** Straight down over the level centre, north at the top of the screen; shifted north so the top bar does not cover it. */
 function placeCamera() {
+  if (editor.open) return editorCamera()
   const { origin, floorTop, tile } = levelGeometry()
   return {
     position: Vector3.create(origin.x, floorTop + cameraHeight(), origin.z + (HUD_TILES * tile) / 2),
@@ -170,13 +203,13 @@ function topDownSystem() {
   if (camera) {
     const want = placeCamera()
     const t = Transform.getMutable(camera)
-    if (Math.abs(t.position.y - want.position.y) > 0.01 || Math.abs(t.position.z - want.position.z) > 0.01) t.position = want.position
+    if (Vector3.distance(t.position, want.position) > 0.01) t.position = want.position
   }
   // the hidden avatar stays frozen (the push emote clears the input modifier when it ends)
   if (!InputModifier.has(engine.PlayerEntity)) freeze(true)
 
   // every plate covered in a level with a door: once the door is open, walk the hidden player out if they can get there
-  if (session.unlocked && !session.solved && view.door >= 1 && !doorDone) {
+  if (!editor.open && session.unlocked && !session.solved && view.door >= 1 && !doorDone) {
     doorDone = true
     if (canReachExit(view.state, topDownView.player)) completeFromTopDown()
     else if (!topDownUi.blockedExitShown) {

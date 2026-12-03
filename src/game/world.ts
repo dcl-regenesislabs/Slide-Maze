@@ -1658,6 +1658,7 @@ function playerFallSystem(dt: number) {
   if (!rt) return
   if (editor.open) {
     rt.resetIn = 0 // no level restart while editing: just put the player back on the level
+    if (topDownView.on) return // editing from above: the avatar is parked (in the lobby) and hidden
     if (editorRescueIn > 0) editorRescueIn -= dt
     if (editorRescueIn <= 0 && Transform.has(engine.PlayerEntity)) {
       const p = Transform.get(engine.PlayerEntity).position

@@ -7,7 +7,7 @@ import { registerMessages } from '@dcl/sdk/network'
 export const Messages = {
   // client -> server
   requestLevels: Schemas.Map({ v: Schemas.Int }),
-  saveLevel: Schemas.Map({ name: Schemas.String, code: Schemas.String }),
+  saveLevel: Schemas.Map({ name: Schemas.String, code: Schemas.String, author: Schemas.String }), // author: display name, kept with the shared copy
   deleteLevel: Schemas.Map({ id: Schemas.String }),
   getLevel: Schemas.Map({ id: Schemas.String }),
   requestProgress: Schemas.Map({ name: Schemas.String }), // name: shown on the leaderboard

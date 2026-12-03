@@ -3,10 +3,11 @@
 // Every code is decoded and parsed here before it is stored, so storage only ever holds valid levels.
 
 import { Storage } from '@dcl/sdk/server'
-import { parseLevel } from '../game/grid'
+import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
 import { LEVELS } from '../game/levels'
 import { levelPar, levelScore } from '../game/score'
+import { solve } from '../game/solver'
 import { cleanName, shortAddress } from '../shared/names'
 import { LEADERBOARD_SENT, LEADERBOARD_SIZE, MAX_LEVEL_SIZE, MAX_NAME_LENGTH, MAX_SAVED_LEVELS, room } from '../shared/messages'
 
@@ -18,6 +19,49 @@ interface SavedLevel {
 }
 
 const KEY = 'levels'
+
+// ---- Shared registry of player levels ----
+// Every saved level that the solver can finish is also kept in Scene Storage, one key per level ('ulevel:<address>:<id>'),
+// so the game can list and render players' levels later (Storage.getValues({ prefix: USER_LEVEL_PREFIX })). The code is
+// the same level code the editor saves; `pushes` is the fewest pushes that solve it (its par). A save that is not
+// solvable yet stays a draft in the player's own list and is taken out of the registry.
+export const USER_LEVEL_PREFIX = 'ulevel:'
+export interface UserLevel {
+  id: string
+  author: string // wallet address
+  authorName: string
+  name: string
+  code: string
+  width: number
+  height: number
+  pushes: number
+  savedAt: number
+}
+const userLevelKey = (address: string, id: string) => `${USER_LEVEL_PREFIX}${address.toLowerCase()}:${id}`
+const PUBLISH_SEARCH_LIMIT = 150_000 // solver states (the editor's Check uses the same); a level that needs more is kept as a draft. The search blocks the server while it runs, so keep this modest
+
+/** Publish (or update) a level in the shared registry. Returns the fewest pushes, or why it was not published. */
+async function publishLevel(address: string, authorName: string, saved: SavedLevel, level: Level): Promise<{ pushes: number } | { reason: string }> {
+  const key = userLevelKey(address, saved.id)
+  const sol = solve(level, PUBLISH_SEARCH_LIMIT)
+  if (!sol.solvable) {
+    await Storage.delete(key).catch(() => false) // an older solvable version must not stay published
+    return { reason: sol.truncated ? 'too big to check' : 'not solvable yet' }
+  }
+  const entry: UserLevel = {
+    id: saved.id,
+    author: address.toLowerCase(),
+    authorName: cleanName(authorName) || shortAddress(address),
+    name: saved.name,
+    code: saved.code,
+    width: level.width,
+    height: level.height,
+    pushes: sol.pushes,
+    savedAt: saved.savedAt
+  }
+  if (!(await Storage.set(key, entry))) return { reason: 'could not publish right now' }
+  return { pushes: sol.pushes }
+}
 const PROGRESS_KEY = 'progress'
 const TUTORIAL_KEY = 'tutorialSeen' // '1' once the player has closed How to play
 const LANG_KEY = 'uiLanguage' // '0' / '1' / '2': the UI language picked on desktop (src/i18n LANGS order)
@@ -217,8 +261,9 @@ export function initServer() {
     if (!context) return
     const address = context.from
     const name = data.name.trim().slice(0, MAX_NAME_LENGTH) || 'Untitled'
+    let level: Level
     try {
-      const level = parseLevel(name, decodeLevelCode(data.code))
+      level = parseLevel(name, decodeLevelCode(data.code))
       if (level.width > MAX_LEVEL_SIZE || level.height > MAX_LEVEL_SIZE) throw new Error(`levels can be at most ${MAX_LEVEL_SIZE}x${MAX_LEVEL_SIZE}`)
     } catch (e) {
       reply(address, false, `Not a valid level: ${(e as Error).message}`)
@@ -235,7 +280,10 @@ export function initServer() {
       reply(address, false, 'Could not save right now. Try again in a moment.')
       return
     }
-    reply(address, true, existing >= 0 ? `Updated "${name}".` : `Saved "${name}".`)
+    const saved = list[existing >= 0 ? existing : list.length - 1]
+    const pub = await publishLevel(address, data.author, saved, level)
+    const what = existing >= 0 ? `Updated "${name}"` : `Saved "${name}"`
+    reply(address, true, 'pushes' in pub ? `${what} and shared (${pub.pushes} pushes).` : `${what} as a draft (${pub.reason}, so not shared).`)
     sendList(address, list)
   })
 
@@ -246,6 +294,7 @@ export function initServer() {
       reply(context.from, false, 'Could not delete right now. Try again in a moment.')
       return
     }
+    await Storage.delete(userLevelKey(context.from, data.id)).catch(() => false)
     sendList(context.from, list)
   })
 

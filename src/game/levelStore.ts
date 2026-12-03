@@ -48,7 +48,7 @@ export function saveCurrentLevel() {
     setEditorStatus('bad', 'Give the level a name first.')
     return
   }
-  if (send(() => room.send('saveLevel', { name, code: editorCode() }))) setEditorStatus('info', 'Saving...')
+  if (send(() => room.send('saveLevel', { name, code: editorCode(), author: myName() }))) setEditorStatus('info', 'Saving...')
 }
 
 export const loadMyLevel = (id: string) => send(() => room.send('getLevel', { id }))

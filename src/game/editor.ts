@@ -1,12 +1,18 @@
 // In-game level editor: actions only (the panel is hud/editorPanel.tsx, the state is `editor` in session.ts).
-// The level is edited as ASCII rows. Every valid edit rebuilds the real level in the world, so you can walk around
-// and push blocks in it while you edit. Levels leave the editor as a level code (copy it and send it for review).
+// Opened from the lobby with F. It edits in the top-down view: the camera looks straight down on the level, the avatar
+// is hidden, and the tiles are painted by clicking (tapping) them on screen (the cell buttons are drawn by
+// hud/topDownOverlay.tsx). The level is edited as ASCII rows; every edit rebuilds the real level in the world. Play
+// tries it from above with the top-down controls, and Save stores its level code on the server (My levels, and the
+// shared registry of player levels once it is solvable, see server.ts).
 
 import { ColliderLayer, engine, Entity, InputAction, inputSystem, PointerEventType, raycastSystem, RaycastQueryType } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { mobile } from '../hud/platform'
 import { copyToClipboard } from '~system/RestrictedActions'
-import { activeLevel, buildCustom, hideCursor, loadLevel, pickedCell, restartLevel, returnToLobby, setCellClickHandler, setCellHoverHandler, setPlaceHint, teleportToStart, updateCursor } from './world'
+import { activeLevel, buildCustom, hideCursor, loadLevel, pickedCell, returnToLobby, setCellClickHandler, setCellHoverHandler, setPlaceHint, teleportToStart, updateCursor } from './world'
+import { enterTopDown, exitTopDown, topDownView } from './topDown'
+import { portalTransition } from './portalTransition'
+import { loading, talk } from './intro'
 import { Level, parseLevel } from './grid'
 import { Edge, fillRect, flipHorizontal, flipVertical, growEdgeRows, rotateRight } from './editorOps'
 import { decodeLevelCode, encodeLevelCode } from './levelCode'
@@ -84,7 +90,7 @@ function refresh() {
 }
 
 /** Re-draw the highlight and preview for the cell under the cursor and the selected item. */
-function refreshCursor() {
+export function refreshCursor() {
   if (editor.open && editor.hover) updateCursor(editor.hover.x, editor.hover.y, editor.tool)
   else hideCursor()
 }
@@ -120,9 +126,15 @@ export function eraseHovered(at?: { x: number; y: number } | null) {
   refresh()
 }
 
+/** F opens the editor, but only from the lobby, and not over a panel, a dialog or a level change. */
+const canOpenFromLobby = () => session.inLobby && !session.uiOpen && !talk.open && !talk.cinematic && loading.on === false && !portalTransition.active
+
 // Keys: E next item, 1 previous item, 2 turn an arrow / fan, 3 undo, 4 redo. F erases the tile you are aiming at.
 function editorInputSystem() {
-  if (!editor.open) return
+  if (!editor.open) {
+    if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN) && canOpenFromLobby()) openEditor()
+    return
+  }
   const pressed = (a: InputAction) => inputSystem.isTriggered(a, PointerEventType.PET_DOWN)
   if (pressed(InputAction.IA_PRIMARY)) stepTool(1)
   if (pressed(InputAction.IA_ACTION_3)) stepTool(-1)
@@ -175,18 +187,32 @@ export function setupEditor() {
 
 export const togglePanel = () => (editor.panelOpen = !editor.panelOpen)
 
+/** A small level to start from: a ring of steps and the player start. Needs plates, blocks (and maybe an exit). */
+const STARTER = ['#######', '#.....#', '#.....#', '#.....#', '#.....#', '#..@..#', '#######']
+
+/**
+ * Open the editor. From the lobby it starts on the level left in it this visit (or a starter); back from a play test it
+ * goes on with that level, history included.
+ */
 export function openEditor() {
-  if (!EDITOR_ENABLED) return // the editor is out of the game for now
-  const lvl = activeLevel()
+  if (!EDITOR_ENABLED) return // the editor is out of the game
   const fromLobby = session.inLobby
-  // a custom level (levelIndex -1) means we are already mid-edit: keep where the editor was first opened from
-  if (session.inLobby || session.levelIndex >= 0) {
-    editor.fromLobby = fromLobby
-    if (session.levelIndex >= 0) editor.sourceIndex = session.levelIndex
+  const backFromTest = !fromLobby && session.levelIndex < 0 // a custom level is running: the one being made
+  if (fromLobby) {
+    editor.fromLobby = true
+    if (!editor.rows.length) {
+      editor.rows = STARTER.slice()
+      past.length = 0
+      future.length = 0
+    }
+  } else if (!backFromTest) {
+    // from a shipped level: edit a copy of it, and go back to it on Exit
+    editor.fromLobby = false
+    editor.sourceIndex = session.levelIndex
+    editor.rows = activeLevel().rows.slice()
+    past.length = 0
+    future.length = 0
   }
-  editor.rows = lvl.rows.slice()
-  past.length = 0 // a fresh editing session starts with no history
-  future.length = 0
   editor.open = true
   editor.mode = 'paint'
   editor.anchor = null
@@ -197,14 +223,16 @@ export function openEditor() {
   say('info', 'Pick a tile, then click the grid.')
   refresh()
   setPlaceHint(editor.tool)
-  if (fromLobby) teleportToStart() // the level floats above the lobby, so go up to it
+  // edit from above (the avatar stays where it is, hidden and frozen)
+  if (!topDownView.on) enterTopDown()
 }
 
-/** Leave the editor and go back to the real level it came from. */
+/** Leave the editor and go back to where it was opened from (the lobby, or the shipped level). */
 export function exitEditor() {
   editor.open = false
   editor.hover = null
   hideCursor()
+  exitTopDown(false) // the avatar is moved right below
   if (editor.fromLobby) returnToLobby()
   else loadLevel(editor.sourceIndex)
 }
@@ -220,7 +248,8 @@ export function playTest() {
   editor.hover = null
   hideCursor()
   buildCustom(res.level)
-  restartLevel()
+  // played from above with the top-down controls; the camera re-frames for play now that the editor is closed
+  if (!topDownView.on) teleportToStart()
 }
 
 const ARROWS: EditorTool[] = ['^', '>', 'v', '<']
@@ -337,18 +366,20 @@ export function resize(dw: number, dh: number) {
   if (dh) growEdge('S', dh > 0 ? 1 : -1)
 }
 
-/** Open the editor on a level that came from somewhere else (a saved level). */
+/** Open the editor on a level that came from somewhere else (a saved level from My levels). */
 export function importIntoEditor(code: string, name: string) {
+  let rows: string[]
   try {
-    const rows = decodeLevelCode(code)
-    snapshot()
-    editor.rows = rows
+    rows = decodeLevelCode(code)
   } catch (e) {
     say('bad', (e as Error).message)
     return
   }
+  if (!editor.open) openEditor() // picked from My levels outside the editor (the level menu)
+  if (!editor.open) return
+  snapshot()
+  editor.rows = rows
   editor.levelName = name
-  editor.open = true
   session.menuOpen = false
   session.codeOpen = false
   say('ok', `Loaded "${name}".`)
