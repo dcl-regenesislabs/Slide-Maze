@@ -5,8 +5,8 @@
 //   Community levels -> public level selector
 //   Editor           -> the level editor (editor.ts)
 //
-// Finding the doors: by entity name, matching the current lobby signage. The old side-door entity names are reversed
-// relative to their new panels. Otherwise use the three ground-level ExitDoor.glb entities, west to east: editor, levels, community.
+// Finding the doors: by entity name, matching the current lobby signage.
+// Otherwise use the three ground-level ExitDoor.glb entities, west to east: editor, levels, community.
 // The doors' own placement and
 // turn are never touched here, so they can be moved freely in the Hub: code only reads their transform.
 
@@ -28,8 +28,8 @@ const GLOW_TIME = 0.6 // seconds for the runes to light up (and to go dark again
 const OPEN_TIME = 1 // length of the DoorOpen clip in ExitDoor.glb
 
 type Role = 'levels' | 'community' | 'editor'
-// CommunityPanel.glb is above the east door (legacy name 'Door Editor'); EditorPanel.glb is above the west door.
-const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Editor', editor: 'Door Community Levels' }
+// Confirmed against main.composite: each entity is under its matching sign.
+const NAMES: Record<Role, string> = { levels: 'Door Levels', community: 'Door Community Levels', editor: 'Door Editor' }
 /** Which doors work. The others are kept as scenery: shut, dark and blocking. */
 const ENABLED: Record<Role, boolean> = { levels: true, community: true, editor: EDITOR_ENABLED }
 
