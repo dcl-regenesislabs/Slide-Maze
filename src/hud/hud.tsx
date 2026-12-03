@@ -857,7 +857,7 @@ export const Hud = () => {
   const completeOpen = completeShowing()
   // Juno's dialog stands in for the notices while it shows; during the level 1 cinematic the play UI steps aside too
   const talking = talk.open && !completeOpen && !session.menuOpen && !session.codeOpen && !soundPanel.open && !languagePanel.open && !welcome.open && !myLevels.panelOpen
-  const cinematic = talk.cinematic
+  const cinematic = talk.cinematic || session.lobbyTour
   return (
     <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}>
       <UiTextureWarmer />

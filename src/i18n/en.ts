@@ -181,7 +181,7 @@ export const EN: Record<string, string> = {
   'mine.edit': 'Edit',
   'mine.delete': 'Delete',
   'mine.refresh': 'Refresh',
-  'mine.offlineDebug': 'Offline editor debug: server features are disabled.',
+  'mine.offlineDebug': 'Offline debug: server features are disabled.',
   'mine.connecting': 'Connecting to the server... try again in a moment.',
   'mine.asleep': 'The server is not answering yet. It can take about 15 seconds to wake up. Try again.',
 
@@ -212,9 +212,12 @@ export const EN: Record<string, string> = {
   'welcome.goal': 'Get it onto the <b>glowing plate</b> in as <b>few moves</b> as you can!',
 
   // ---- first-visit tutorial
-  'intro.greet.1': "Hey, you made it! I'm Juno. Our expedition came down into this frozen cave, and down here everything slides.",
-  'intro.greet.2': "The cave is full of icy mazes. I'll show you how they work.",
-  'intro.greet.3': "I'll open the LEVELS door for you. Meet me inside!",
+  'intro.greet.1': "Hey, you made it! I'm Juno. Welcome to our expedition base.",
+  'intro.greet.2': "We found this frozen cave during an expedition. It's full of icy mazes... and a few secrets.",
+  'intro.greet.3': "Through this door you can build your own mazes, test them, and publish them for other explorers.",
+  'intro.greet.4': "Here you'll find levels made by other players. Search, play, and vote for your favorites!",
+  'intro.greet.5': "And that penguin? We found him moving a cube on an expedition. Careful... he's not very friendly.",
+  'intro.greet.6': "But we'll explore all that later. First, let's practice! I'll open the Levels door.",
   'intro.shot.1': "This is your first maze. Let me show you around!",
   'intro.shot.2': "This is an ice block. Push it and it slides until something stops it.",
   'intro.shot.3': "You need to push the block onto this plate on the ground.",
