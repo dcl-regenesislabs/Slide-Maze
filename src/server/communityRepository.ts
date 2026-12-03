@@ -94,8 +94,10 @@ export class CommunityRepository {
   }
 
   /** Serialize cap enforcement with publication. Existing immutable IDs are
-   * idempotent even when the creator has reached the cap. */
-  publishVerifiedStatus(value: PublishedCommunityLevel): Promise<'published'|'limit'|'invalid'|'storage'> {
+   * idempotent even when the creator has reached the cap. A creator's public names are unique: another layout under
+   * a name they already published is refused ('nameTaken'), so the catalog never lists two same-titled entries of one
+   * creator. */
+  publishVerifiedStatus(value: PublishedCommunityLevel): Promise<'published'|'limit'|'invalid'|'storage'|'nameTaken'> {
     return this.serialize(async () => {
       const level = normalizePublished(value)
       if (!level) return 'invalid'
@@ -103,6 +105,7 @@ export class CommunityRepository {
       const existing = this.catalog.get(level.id)
       if (existing) return existing.owner === level.owner && existing.code === level.code && existing.name === level.name ? 'published' : 'invalid'
       if (this.catalog.countByOwner(level.owner) >= MAX_PUBLISHED_LEVELS) return 'limit'
+      if (this.catalog.ownerHasName(level.owner, level.name)) return 'nameTaken'
       if (!(await this.storage.set(communityLevelKey(level.id), level))) return 'storage'
       this.catalog.add(level)
       return 'published'

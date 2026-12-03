@@ -56,6 +56,7 @@ export const PT: Record<string, string> = {
   'editor.publishError.storage': "Não foi possível publicar. Tente novamente.",
   'editor.publishError.timeout': "O servidor não respondeu. Você pode tentar novamente.",
   'editor.publishError.busy': "Aguarde alguns segundos antes de publicar novamente.",
+  'editor.publishError.nameTaken': "Você já publicou um nível com este nome. Escolha outro nome.",
   'editor.name': "Nome do nível",
   'editor.namePlaceholder': "Digite um nome…",
   'editor.nameRequired': "Digite um nome para seu nível.",

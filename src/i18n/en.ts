@@ -59,6 +59,7 @@ export const EN: Record<string, string> = {
   'editor.publishError.storage': "Could not publish right now. Try again.",
   'editor.publishError.timeout': "The server has not answered. You can retry safely.",
   'editor.publishError.busy': "Please wait a few seconds before publishing again.",
+  'editor.publishError.nameTaken': "You already published a level with this name. Pick another name.",
   'editor.name': "Level name",
   'editor.namePlaceholder': "Enter a name…",
   'editor.nameRequired': "Enter a name for your level.",

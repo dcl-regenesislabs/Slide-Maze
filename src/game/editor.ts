@@ -177,6 +177,8 @@ export function openEditor() {
     editor.fromLobby = false
     editor.sourceIndex = session.levelIndex
     editor.rows = activeLevel().rows.slice()
+    editor.savedId = '' // a new level: saving it must not rename or overwrite the draft edited before
+    editor.levelName = ''
     past.length = 0
     future.length = 0
   }
@@ -382,6 +384,8 @@ export function importCode(text: string) {
     if(!fitsBudget(rows))return
     snapshot()
     editor.rows = rows
+    editor.savedId = '' // another level: a new draft when saved
+    editor.levelName = ''
     editor.anchor=null
     fitEditorView()
     say('ok',t('editor.codeLoaded'))
