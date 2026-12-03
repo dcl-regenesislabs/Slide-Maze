@@ -8,7 +8,9 @@ import { MAX_NAME_LENGTH, room } from '../shared/messages'
 import { cleanName } from '../shared/names'
 import { editorCode, importIntoEditor } from './editor'
 import { editorDebug } from './debug'
-import { editor, leaderboard, progress } from './session'
+import { testProof } from './testProof'
+import { publicLevelName, validOwner } from '../shared/publication'
+import { editor, leaderboard, progress, session } from './session'
 import { setCompleteHandler } from './world'
 import { LANGS, Lang, applySavedLang, pickLang, t } from '../i18n'
 
@@ -25,6 +27,33 @@ const SERVER_TIMEOUT_MS = 10_000
 export const saveFeedback = { text: '', kind: 'info' as 'info'|'ok'|'bad', pendingSince: 0 }
 export function resetSaveFeedback() {
   if (!saveFeedback.pendingSince) Object.assign(saveFeedback,{text:'',kind:'info'})
+}
+
+export const publishFeedback = {
+  phase:'summary' as 'summary'|'confirm'|'publishing'|'published'|'error',
+  request:0, startedAt:0, id:'', name:'', error:''
+}
+export function resetPublishFeedback() {
+  if(publishFeedback.phase==='publishing')return
+  Object.assign(publishFeedback,{phase:'summary',startedAt:0,id:'',name:'',error:''})
+}
+export const creatorAddress=()=>getPlayer()?.userId??''
+export const creatorName=()=>cleanName(getPlayer()?.name??'')||creatorAddress().slice(-4)
+export const hasPublishName=()=>!!cleanName(editor.levelName)
+export const hasCreatorWallet=()=>validOwner(creatorAddress())
+export const proposedPublicName=()=>hasCreatorWallet()?publicLevelName(editor.levelName,creatorAddress()):''
+export const hasCompletedEditorTest=()=>!!testProof.proof&&testProof.code===editorCode()
+export const canPublishEditorLevel=()=>hasCompletedEditorTest()&&!!proposedPublicName()
+export const completedEditorTestRun=()=>session.solved&&session.levelIndex<0&&testProof.runningCode===session.code&&testProof.code===session.code&&hasCompletedEditorTest()
+export function confirmPublication(){
+  if(publishFeedback.phase!=='confirm'||!canPublishEditorLevel())return
+  if(editorDebug()||!isStateSyncronized()){
+    Object.assign(publishFeedback,{phase:'error',error:editorDebug()?'offlineDebug':'connecting'})
+    return
+  }
+  publishFeedback.request=(publishFeedback.request+1)%2147483647
+  Object.assign(publishFeedback,{phase:'publishing',startedAt:Date.now(),id:'',name:'',error:''})
+  room.send('publishLevel',{request:publishFeedback.request,name:editor.levelName,code:editorCode(),proof:testProof.proof,author:creatorName()})
 }
 
 function send(fn: () => void): boolean {
@@ -166,6 +195,9 @@ export function refreshLeaderboard(): boolean {
 }
 
 function timeoutSystem() {
+  if(publishFeedback.phase==='publishing'&&Date.now()-publishFeedback.startedAt>SERVER_TIMEOUT_MS){
+    Object.assign(publishFeedback,{phase:'error',error:'timeout'})
+  }
   if (saveFeedback.pendingSince && Date.now() - saveFeedback.pendingSince > SERVER_TIMEOUT_MS) {
     Object.assign(saveFeedback,{kind:'bad',text:t('mine.asleep'),pendingSince:0})
   }
@@ -197,6 +229,10 @@ export function setupLevelStore() {
     myLevels.waitingSince = 0
     myLevels.panelOpen = false
     importIntoEditor(data.code, data.name)
+  })
+  room.onMessage('publishLevelResult',data=>{
+    if(publishFeedback.request!==data.request||publishFeedback.phase!=='publishing')return
+    Object.assign(publishFeedback,{phase:data.ok?'published':'error',id:data.id,name:data.name,error:data.error})
   })
   room.onMessage('saveResult', (data) => {
     myLevels.waitingSince = 0

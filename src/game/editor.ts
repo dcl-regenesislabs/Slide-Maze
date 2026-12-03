@@ -14,6 +14,7 @@ import { enterTopDown, exitTopDown, fitEditorView, topDownView } from './topDown
 import { Level, parseLevel } from './grid'
 import { Edge, fillRect, flipHorizontal, flipVertical, growEdgeRows, rotateRight } from './editorOps'
 import { decodeLevelCode, encodeLevelCode } from './levelCode'
+import { beginTestProof, leaveTestProof } from './testProof'
 import { solveSteps, Solution } from './solver'
 import { createState } from './logic'
 import { EDITOR_ENABLED, editor, EditorTool, session } from './session'
@@ -71,6 +72,7 @@ function tryParse(): { level: Level } | { error: string } {
 let lastSize=''
 function refresh() {
   checkJob=null
+  leaveTestProof(encodeLevelCode(editor.rows))
   if(editor.checking)say('info','Level changed. Check again when ready.')
   editor.checking=false
   const size=`${editor.rows[0]?.length??0}x${editor.rows.length}`
@@ -205,6 +207,7 @@ export function playTest() {
   checkJob=null
   editor.checking=false
   editor.hover = null
+  beginTestProof(editorCode())
   buildCustom(res.level)
   // played from above with the top-down controls; the camera re-frames for play now that the editor is closed
   if (!topDownView.on) teleportToStart()

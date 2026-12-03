@@ -1,8 +1,9 @@
 import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { canRedo, canUndo, check, copyEditorCode, exitEditor, flipH, flipV, importCode, newBlank, pickTool, playTest, redo, resize, rotate, rotateTool, setMode, undo } from '../game/editor'
+import { canRedo, canUndo, check, copyEditorCode, exitEditor, flipH, flipV, importCode, newBlank, openEditor, pickTool, playTest, redo, resize, rotate, rotateTool, setMode, undo } from '../game/editor'
 import { editor } from '../game/session'
-import { openMyLevels, resetSaveFeedback, saveCurrentLevel, saveFeedback } from '../game/levelStore'
+import { testProof } from '../game/testProof'
+import { canPublishEditorLevel, confirmPublication, creatorName, hasCompletedEditorTest, hasCreatorWallet, hasPublishName, openMyLevels, proposedPublicName, publishFeedback, resetPublishFeedback, resetSaveFeedback, saveCurrentLevel, saveFeedback } from '../game/levelStore'
 import { editorView, fitEditorView, panEditorView, zoomEditorView } from '../game/topDown'
 import { t } from '../i18n'
 import { BTN, Img, NineBg } from './sprites'
@@ -82,16 +83,18 @@ const TileSlot=(props:{tool:typeof TOOLS[number];width:number;height:number;key?
   )
 }
 
-type Modal='tools'|'save'|'resize'|'new'|'code'|'exit'|'check'|'testError'
+type Modal='tools'|'publish'|'save'|'resize'|'new'|'code'|'exit'|'check'|'testError'
 let modal:Modal='tools'
 let newW=7,newH=7
 let saveName='',ignoreSubmittedClear=false
 function openModal(which:Modal){
+  if(which==='publish')resetPublishFeedback()
   if(which==='save'){resetSaveFeedback();saveName=editor.levelName;ignoreSubmittedClear=false}
   if(which==='code'){editor.importText='';editor.status='';editor.statusKind='info'}
   modal=which;editor.panelOpen=true
 }
 function closeModal(){editor.panelOpen=false}
+export function openPublishFromTest(){openEditor();openModal('publish')}
 function submitSave(){
   if(saveFeedback.pendingSince)return
   editor.levelName=saveName
@@ -200,6 +203,8 @@ const Dock=(props:{rect:Rect})=>{
         <Space h={10}/>
         <Button id="ed-save" icon="save" label={label('save')} w={inner-8} h={46} accent onClick={()=>openModal('save')}/>
         <Space h={6}/>
+        <Button id="ed-publish" icon="icons/icon_check.png" label={label('publish')} w={inner-8} h={46} accent onClick={()=>openModal('publish')}/>
+        <Space h={6}/>
         <Button id="ed-tools" icon="icons/icon_chevron.png" label={label('levelTools')} w={inner-8} h={46} active={editor.panelOpen&&modal==='tools'} onClick={()=>openModal('tools')}/>
       </Card>
     </UiEntity>
@@ -212,7 +217,7 @@ const ToolsDropdown=(props:{layout:ReturnType<typeof editorViewport>})=>{
   const phone=mobile(),rect=editorToolsMenu(props.layout,phone)
   const perform=(fn:()=>void)=>()=>{closeModal();fn()}
   const entries:{id:string;key:string;icon?:string;fn:()=>void;danger?:boolean}[]=[
-    ...(phone?[{id:'save',key:'save',icon:'save',fn:()=>openModal('save')}]:[]),
+    ...(phone?[{id:'save',key:'save',icon:'save',fn:()=>openModal('save')},{id:'publish',key:'publish',icon:'icons/icon_check.png',fn:()=>openModal('publish')}]:[]),
     {id:'new',key:'new',icon:'plus',fn:()=>{newW=7;newH=7;openModal('new')}},
     {id:'resize',key:'resize',icon:'fit',fn:()=>openModal('resize')},
     {id:'load',key:'myLevels',icon:'icons/icon_levels.png',fn:perform(openMyLevels)},
@@ -299,7 +304,7 @@ const SideControls=(props:{layout:ReturnType<typeof editorViewport>})=>{
   )
 }
 
-const ModalTitle:Record<Modal,string>={tools:'levelTools',save:'save',resize:'resize',new:'new',code:'code',exit:'exit',check:'check',testError:'test'}
+const ModalTitle:Record<Modal,string>={tools:'levelTools',publish:'publish',save:'save',resize:'resize',new:'new',code:'code',exit:'exit',check:'check',testError:'test'}
 const Dialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
   const phone=mobile(),w=Math.min(phone?710:660,props.layout.width*.86)
   const h=Math.min(modal==='save'?345:modal==='code'?360:modal==='check'||modal==='testError'?208:modal==='exit'?290:330,props.layout.height-48)
@@ -360,9 +365,77 @@ const Dialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
   )
 }
 
+/** The success view is entered only after the storage acknowledgement. */
+const PublishDialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
+  const phone=mobile(),w=Math.min(phone?610:620,props.layout.width*.84)
+  const state=publishFeedback
+  const phase=(state.phase==='published'||state.phase==='error')&&state.startedAt>0&&Date.now()-state.startedAt<850?'publishing':state.phase
+  const h=phase==='summary'?366:phase==='confirm'?258:244
+  const inner=w-36
+  const ready=canPublishEditorLevel()
+  const tested=hasCompletedEditorTest()
+  const row=(key:string,value:string,color=PAL.text)=><UiEntity uiTransform={{width:'100%',height:29,flexDirection:'row',alignItems:'center',pointerFilter:'none'}}>
+    <OutlineLabel value={label(key)} width="40%" height={28} fontSize={18} color={PAL.dim} align="middle-left"/>
+    <OutlineLabel value={short(value,28)} width="60%" height={28} fontSize={18} color={color} align="middle-right"/>
+  </UiEntity>
+  const footer=(children:any)=><UiEntity uiTransform={{width:'100%',height:48,flexDirection:'row',justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>{children}</UiEntity>
+  const close=<Button id="ed-pub-close" label={t('common.close')} w={145} h={45} onClick={closeModal}/>
+  return <UiEntity uiTransform={{positionType:'absolute',position:{left:0,right:0,top:0,bottom:0},flexDirection:'column',justifyContent:'center',alignItems:'center',pointerFilter:'block'}}
+    uiBackground={{color:Color4.create(0,0,0,.72)}}>
+    <Card width={w} height={Math.min(h,props.layout.height-40)} pad={18} justify="center" block>
+      {phase==='summary'&&<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+        <OutlineLabel value={label('publish').toUpperCase()} color={PAL.amber} width="100%" height={40} fontSize={28}/>
+        <Space h={4}/>
+        <OutlineLabel value={proposedPublicName()||title()} width="100%" height={34} color={PAL.text} fontSize={24}/>
+        {row('publishCreator',creatorName()||'—')}
+        {row('size',sizeText())}
+        {row('counts',counts())}
+        {row('publishTest',tested?label('publishPassed')+' · '+testProof.proof.length/3:label('publishNotTested'),tested?PAL.good:PAL.bad)}
+        <Space h={9}/>
+        <Text value={!hasPublishName()?label('publishNeedName'):!tested?label('publishNeedTest'):!hasCreatorWallet()?label('publishNeedProfile'):label('publishPublicHint')} w={inner} h={48} size={18} wrap/>
+        <Space h={8}/>
+        {footer([close,<Space w={12}/>,<Button id="ed-pub-review" label={label(!hasPublishName()?'save':!tested?'test':'publish')} w={190} h={46} accent
+          disabled={hasPublishName()&&tested&&!ready} onClick={()=>{if(!hasPublishName())openModal('save');else if(!tested){closeModal();runTest()}else if(ready)state.phase='confirm'}}/>])}
+      </UiEntity>}
+      {phase==='confirm'&&<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+        <OutlineLabel value={label('publishConfirm')} color={PAL.amber} width="100%" height={38} fontSize={27}/>
+        <OutlineLabel value={proposedPublicName()} width="100%" height={34} fontSize={22}/>
+        <Text value={label('publishConfirmHint')} w={inner} h={62} size={18} wrap/>
+        <Space h={12}/>
+        {footer([<Button id="ed-pub-back" label={label('back')} w={145} h={45} onClick={()=>state.phase='summary'}/>,<Space w={12}/>,
+          <Button id="ed-pub-confirm" label={label('publishConfirmAction')} icon="icons/icon_check.png" w={215} h={46} accent onClick={confirmPublication}/>])}
+      </UiEntity>}
+      {phase==='publishing'&&<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+        <UiEntity uiTransform={{height:66,flexDirection:'row',alignItems:'center',justifyContent:'center',pointerFilter:'none'}}>
+          {[0,1,2].map(i=>{
+            const lift=Math.max(0,Math.sin(Date.now()/170-i*1.1))*18
+            return <UiEntity key={i} uiTransform={{width:24,height:24,borderRadius:8,margin:{left:6,right:6,bottom:lift},pointerFilter:'none'}} uiBackground={{color:PAL.rim}}/>
+          })}
+        </UiEntity>
+        <OutlineLabel value={label('publishing')} color={PAL.amber} width="100%" height={42} fontSize={28}/>
+        <Text value={label('publishWaiting')} w={inner} h={42} size={18} wrap/>
+      </UiEntity>}
+      {phase==='published'&&<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+        <UiEntity uiTransform={{width:60,height:60,borderRadius:30,justifyContent:'center',alignItems:'center',pointerFilter:'none'}} uiBackground={{color:PAL.goodDark}}>
+          <Img file="icons/icon_check.png" h={40}/>
+        </UiEntity>
+        <OutlineLabel value={label('published').toUpperCase()} color={PAL.good} width="100%" height={44} fontSize={30}/>
+        <Text value={state.name} w={inner} h={32} color={PAL.text} size={22}/>
+        <Space h={8}/>{close}
+      </UiEntity>}
+      {phase==='error'&&<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+        <OutlineLabel value={label('publishFailed')} color={PAL.bad} width="100%" height={40} fontSize={26}/>
+        <Text value={state.error==='offlineDebug'?t('mine.offlineDebug'):state.error==='connecting'?t('mine.connecting'):label('publishError.'+(state.error||'storage'))} w={inner} h={74} size={19} wrap/>
+        {footer([close,<Space w={12}/>,<Button id="ed-pub-retry" label={label('back')} w={145} h={45} accent onClick={resetPublishFeedback}/>])}
+      </UiEntity>}
+    </Card>
+  </UiEntity>
+}
+
 /** A dedicated editor HUD, independent of the gameplay HUD and shared camera layout. */
 export const EditorUI=()=>{
   const layout=editorViewport()
+  if(editor.panelOpen&&modal==='publish')return <PublishDialog layout={layout}/>
   if(editor.panelOpen&&modal!=='tools')return <Dialog layout={layout}/>
   return (
     <UiEntity uiTransform={{width:'100%',height:'100%',pointerFilter:'none'}}>

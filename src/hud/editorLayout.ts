@@ -59,7 +59,7 @@ export function editorLayout(phone: boolean, canvas?: Canvas | null) {
   const trayH = 140
   const tray = { x:trayLeft, y:h-bottomPad-trayH, w:Math.max(120,w-trayLeft-trayRight), h:trayH }
   const dockW = Math.min(320, w*.23)
-  const dock = { x:w-nativeRight-dockW-pad, y:headerY+headerH+24, w:dockW, h:310 }
+  const dock = { x:w-nativeRight-dockW-pad, y:headerY+headerH+24, w:dockW, h:362 }
   const sideW = 54
   const sideY = headerY+headerH+26
   const leftTools = { x:trayLeft, y:sideY, w:sideW, h:180 }
@@ -98,10 +98,30 @@ export function editorCameraFrame(
 
 /** A compact menu anchored to its trigger, not a centred blocking dialog. */
 export function editorToolsMenu(layout:ReturnType<typeof editorLayout>,phone:boolean) {
-  const rows=phone?9:8, pad=10
+  const rows=phone?10:8, pad=10
   const w=phone?Math.min(270,layout.width*.32):layout.dock.w
   const x=phone?layout.actions.x+layout.actions.w-w:layout.dock.x
   const y=phone?layout.actions.y+layout.actions.h+6:layout.dock.y+layout.dock.h+6
   const rowH=Math.min(phone?44:40,Math.floor((layout.tray.y-y-pad*2-8)/rows))
   return {x,y,w,h:rows*rowH+2*pad,pad,rowH}
+}
+
+/** Playtest HUD: a compact three-stat strip between the native controls and
+ * the dedicated Back/Options column. It never inherits the scored-game HUD. */
+export function editorTestHudLayout(layout:ReturnType<typeof editorLayout>,phone:boolean) {
+  const right=layout.width-layout.actions.x-layout.actions.w
+  const backW=phone?210:200,backH=phone?50:48
+  const left=phone?Math.max(18,layout.width*.30):layout.leftTools.x
+  const end=layout.width-right-backW-20
+  const available=Math.max(1,end-left)
+  const desired=[112,300,150]
+  const gap=10
+  const scale=Math.min(1,available/(desired.reduce((a,b)=>a+b,0)+gap*3))
+  const [movesW,nameW,timeW]=desired.map(w=>Math.floor(w*scale))
+  const margin=Math.floor(gap*scale/2)
+  const statW=movesW+nameW+timeW+6*margin
+  const statH=Math.round((phone?74:68)*scale)
+  const y=layout.header.y
+  return {stats:{x:left+(available-statW)/2,y,w:statW,h:statH},movesW,nameW,timeW,margin,statH,
+    actionRight:right,actionY:y+Math.max(0,(statH-backH)/2),backW,backH}
 }

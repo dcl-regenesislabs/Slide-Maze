@@ -21,6 +21,7 @@ import { editor, progress, session } from './session'
 import { mobile } from '../hud/platform'
 import { editorBoardScale } from '../hud/editorLayout'
 import { changedEditorCells } from './editorOps'
+import { finishTestProof, recordTestPush, resetTestProof } from './testProof'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { t } from '../i18n'
 
@@ -628,6 +629,7 @@ function resetLevelSession(level:Level,index:number){
   session.levelIndex = index
   session.name = level.name
   session.code = levelCode(level)
+  if (!editor.open && index < 0) resetTestProof(session.code)
   session.moves = 0
   session.startedAt = 0
   session.finishedAt = 0
@@ -1164,6 +1166,7 @@ function startPush(index: number, dir: Dir) {
     rt.cooldown = PUSH_COOLDOWN
     return
   }
+  if (!editor.open && session.levelIndex < 0) recordTestPush(session.code,index,dir,res.fell)
   if (rt.bounce && rt.bounce.index === index) endBounce() // pushed again before it finished settling
   const from = Transform.get(rt.blocks[index]).position
   const pts = [Vector3.clone(from), ...res.path.map((p) => tileCentre(p, rt!.level, FLOOR_TOP + BLOCK_SIZE / 2))]
@@ -1408,6 +1411,7 @@ function completeLevel() {
   session.completedAt = Date.now()
   if (!session.finishedAt) session.finishedAt = session.completedAt // levels finished without covering a plate (e.g. tests)
   const ms = session.finishedAt - session.startedAt
+  if (session.levelIndex < 0) finishTestProof(session.code)
   if (session.levelIndex >= 0) {
     const pr = progress[session.levelIndex]
     // the same score the server will record (it scores the reported moves and time with score.ts too)
