@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict'
+import { SaveToPublish } from '../src/hud/saveToPublish'
+
+const flow=new SaveToPublish()
+const saved=(confirmedSaves:number)=>({confirmedSaves,pendingSince:0,kind:'ok'})
+flow.begin(false)
+flow.submitted(0)
+assert.equal(flow.shouldResume(saved(1)),false,'normal Save stays in Save')
+flow.begin(true)
+assert.equal(flow.shouldResume(saved(1)),false,'old save acknowledgement cannot reopen Publish')
+flow.submitted(1)
+assert.equal(flow.shouldResume({confirmedSaves:1,pendingSince:123,kind:'info'}),false,'wait for server')
+assert.equal(flow.shouldResume({confirmedSaves:1,pendingSince:0,kind:'bad'}),false,'failed save stays in form')
+assert.equal(flow.shouldResume(saved(2)),true,'confirmed save resumes publication')
+flow.cancel()
+assert.equal(flow.shouldResume(saved(3)),false,'closing or going back cancels continuation')
+flow.begin(true)
+flow.submitted(3)
+assert.equal(flow.shouldResume({confirmedSaves:3,pendingSince:0,kind:'bad'}),false)
+flow.submitted(3)
+assert.equal(flow.shouldResume(saved(4)),true,'retry can resume after success')
+console.log('Save -> Publish continuation: confirmation, retry, cancel and ordinary Save passed.')

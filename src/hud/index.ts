@@ -2,6 +2,7 @@ import { TOP_DOWN_OVERLAY_Z, setupTopDownOverlay } from './topDownOverlay'
 import { CameraModeArea, CameraType, engine, InputAction, InputModifier, SkyboxTime, Transform, TouchScreenControls } from '@dcl/sdk/ecs'
 import { ReactEcsRenderer } from '@dcl/sdk/react-ecs'
 import { setupUiTextureWarmer } from './textureWarmer'
+import { updateEditorModalFlow } from './editorPanel'
 import { Hud, completeShowing, options, languagePanel } from './hud'
 import { topDownView } from '../game/topDown'
 import { pushEffort, pushPrompt } from '../game/world'
@@ -63,6 +64,7 @@ export function setupHud() {
   engine.addSystem(() => {
     // the phone / desktop answer arrives a moment after start and decides which language counts: tell 3D text when it lands
     pollLanguage()
+    updateEditorModalFlow()
     // --- UI state the HUD render reads (kept out of the render itself) ---
     // the panel (opened from Options) belongs to the lobby: starting a level or opening the editor puts it away
     if (welcome.open && ((wasInLobby && !session.inLobby) || editor.open)) welcome.open = false
