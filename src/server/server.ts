@@ -3,7 +3,7 @@
 // Every code is decoded and parsed here before it is stored, so storage only ever holds valid levels.
 
 import { setupCommunityServer } from './community'
-import { Storage } from '@dcl/sdk/server'
+import { EnvVar, Storage } from '@dcl/sdk/server'
 import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
 import { LEVELS } from '../game/levels'
@@ -11,6 +11,7 @@ import { levelPar, levelScore } from '../game/score'
 import { setupPublicationServer } from './publication'
 import { levelBudget } from '../shared/levelBudget'
 import { cleanName, shortAddress } from '../shared/names'
+import { tutorialSeenForVisit } from './tutorialPolicy'
 import { LEADERBOARD_SENT, LEADERBOARD_SIZE, MAX_LEVEL_SIZE, MAX_NAME_LENGTH, MAX_SAVED_LEVELS, room } from '../shared/messages'
 
 interface SavedLevel {
@@ -154,6 +155,24 @@ export function initServer() {
   setupPublicationServer()
   setupCommunityServer()
 
+  // The intro needs its answer as soon as state sync is ready, independently
+  // of profile loading and leaderboard work. FORCE_TUTORIAL only overrides the
+  // answer for this visit; it never clears the saved tutorial flag.
+  room.onMessage('requestTutorialState', async (_data, context) => {
+    if (!context) return
+    const address = context.from
+    const [seen, rawLang] = await Promise.all([
+      tutorialSeenForVisit(() => Storage.player.get<string>(address, TUTORIAL_KEY), key => EnvVar.get(key)),
+      Storage.player.get<string>(address, LANG_KEY)
+    ])
+    const savedLang = rawLang === null || rawLang === undefined || rawLang === '' ? -1 : Number(rawLang)
+    room.send(
+      'tutorialState',
+      { seen, lang: Number.isInteger(savedLang) && savedLang >= 0 && savedLang < LANG_COUNT ? savedLang : -1 },
+      { to: [address] }
+    )
+  })
+
   // Sent once when a player connects: their progress, and their place on the board (which also brings players who
   // finished levels before scoring existed onto it).
   room.onMessage('requestProgress', async (data, context) => {
@@ -161,13 +180,6 @@ export function initServer() {
     const address = context.from
     const progress = withScores(await loadProgress(address))
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
-    const rawLang = await Storage.player.get<string>(address, LANG_KEY)
-    const savedLang = rawLang === null || rawLang === undefined || rawLang === '' ? -1 : Number(rawLang) // never picked: -1
-    room.send(
-      'tutorialState',
-      { seen: !!(await Storage.player.get<string>(address, TUTORIAL_KEY)), lang: Number.isInteger(savedLang) && savedLang >= 0 && savedLang < LANG_COUNT ? savedLang : -1 },
-      { to: [address] }
-    )
     const total = totalScore(progress)
     sendBoard(address, total > 0 ? await updateBoard(address, data.name, total) : await loadBoard())
   })

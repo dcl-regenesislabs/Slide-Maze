@@ -84,6 +84,10 @@ npm run build     # type-check and bundle
 
 The project uses the `@dcl/sdk@auth-server` branch of the SDK because it has a headless multiplayer server that stores each player's saved levels. The preview starts a local server for you. `scene.json` has `"authoritativeMultiplayer": true`, which the build adds automatically. Do not remove it.
 
+### Force the tutorial temporarily
+
+In [Decentraland Storage](https://decentraland.org/storage), select the scene and open **Environment**. Set `FORCE_TUTORIAL` to `true` to play the onboarding on every new visit, including for players who already completed it. Remove the variable or set it to `false` to restore normal first-visit behavior. The server reads the flag on each entry, so after deploying the feature, changing the flag does not require a redeploy and does not reset player progress or tutorial history.
+
 The Decentraland SDK skills for AI assistants are not committed. Install them with:
 
 ```bash

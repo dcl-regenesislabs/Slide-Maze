@@ -110,6 +110,7 @@ export const deleteMyLevel = (id: string) => send(() => room.send('deleteLevel',
 const myName = () => getPlayer()?.name?.trim() ?? ''
 const pendingReports: { level: number; moves: number; timeMs: number }[] = []
 let progressRequested = false
+let tutorialRequested = false
 let syncedAt = 0
 // The first request puts the player on the shared board under this name, so it waits for the profile to load; past
 // NAME_WAIT_MS it goes anyway (the board shows the short address, and the next refresh, which carries the name, fixes it).
@@ -145,6 +146,10 @@ export function reportCompletion(level: number, moves: number, timeMs: number) {
 
 function progressSystem() {
   if (!isStateSyncronized()) return
+  if (!tutorialRequested) {
+    tutorialRequested = true
+    room.send('requestTutorialState', { v: 1 })
+  }
   if (!progressRequested) {
     syncedAt ||= Date.now()
     if (!myName() && Date.now() - syncedAt < NAME_WAIT_MS) return

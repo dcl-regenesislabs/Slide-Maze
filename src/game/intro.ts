@@ -43,7 +43,7 @@ export const JUNO = NPC_PROFILES.find((p) => p.id === 'juno')
 //   server that never answers is broken, so the game stays behind the black screen rather than start without it.
 // - Connected, it waits ANSWER_WAIT_MS at most for "has this player seen the intro". Without the answer by then the
 //   player is treated as returning (no greeting); if it comes later and says "new", Juno greets them then, in the lobby.
-//   (The answer can lag the connection by up to 10 s for a player whose name has not loaded, see levelStore.ts.)
+//   Tutorial state is requested immediately on sync, without waiting for the player's profile (see levelStore.ts).
 const LOADING_MIN_MS = 1500
 const ANSWER_WAIT_MS = 2500
 

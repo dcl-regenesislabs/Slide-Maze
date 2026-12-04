@@ -13,6 +13,7 @@ export const Messages = {
   deleteLevel: Schemas.Map({ id: Schemas.String }),
   getLevel: Schemas.Map({ id: Schemas.String }),
   requestProgress: Schemas.Map({ name: Schemas.String }), // name: shown on the leaderboard
+  requestTutorialState: Schemas.Map({ v: Schemas.Int }), // request independently of profile loading
   reportComplete: Schemas.Map({ level: Schemas.Int, moves: Schemas.Int, timeMs: Schemas.Int, name: Schemas.String }),
   requestLeaderboard: Schemas.Map({ name: Schemas.String }), // name: repairs a board entry made before the profile loaded
   tutorialSeen: Schemas.Map({ v: Schemas.Int }), // the player closed the How to play panel: do not show it on arrival again
@@ -29,7 +30,7 @@ export const Messages = {
   publishLevelResult: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, id: Schemas.String, name: Schemas.String, error: Schemas.String }),
   progressData: Schemas.Map({ json: Schemas.String }), // { "<level index>": { m: best moves, t: best time ms, s: best points } }
   leaderboardData: Schemas.Map({ json: Schemas.String }), // { top: [{ n: name, s: points }], rank: 1-based or 0 }
-  // sent with the progress: has this player seen How to play, and the UI language they picked (-1 = never picked)
+  // whether to skip the intro this visit, and the UI language they picked (-1 = never picked)
   tutorialState: Schemas.Map({ seen: Schemas.Boolean, lang: Schemas.Int }),
   communityPage: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
   communityLevel: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
