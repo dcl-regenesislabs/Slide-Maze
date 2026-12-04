@@ -3,7 +3,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { canRedo, canUndo, check, exitEditor, newBlank, openEditor, pickTool, playTest, redo, resize, rotateTool, setMode, undo } from '../game/editor'
 import { editor } from '../game/session'
 import { testProof } from '../game/testProof'
-import { canPublishEditorLevel, confirmPublication, creatorName, hasCompletedEditorTest, hasCreatorWallet, hasPublishName, openMyLevels, proposedPublicName, publishFeedback, resetPublishFeedback, resetSaveFeedback, saveCurrentLevel, saveFeedback } from '../game/levelStore'
+import { canPublishEditorLevel, confirmPublication, creatorName, hasCompletedEditorTest, hasCreatorWallet, hasSavedPublishDraft, openMyLevels, proposedPublicName, publishFeedback, resetPublishFeedback, resetSaveFeedback, saveCurrentLevel, saveFeedback } from '../game/levelStore'
 import { editorView, fitEditorView, panEditorView, zoomEditorView } from '../game/topDown'
 import { t } from '../i18n'
 import { BTN, Img, NineBg } from './sprites'
@@ -11,6 +11,7 @@ import { btnState, Card, hover, isHovered, OutlineLabel, PAL, press } from './th
 import { mobile } from './platform'
 import { editorToolsMenu, Rect } from './editorLayout'
 import { editorViewport } from './editorViewport'
+import { SaveToPublish } from './saveToPublish'
 
 const TOOLS=[
   {id:'.',icon:'ice',category:'terrain'}, {id:'#',icon:'step',category:'terrain'},
@@ -87,17 +88,25 @@ type Modal='tools'|'publish'|'save'|'resize'|'new'|'exit'|'check'|'testError'
 let modal:Modal='tools'
 let newW=7,newH=7
 let saveName='',ignoreSubmittedClear=false
-function openModal(which:Modal){
+const saveToPublish=new SaveToPublish()
+function openModal(which:Modal,fromPublish=false){
+  saveToPublish.begin(which==='save'&&fromPublish)
   if(which==='publish')resetPublishFeedback()
   if(which==='save'){resetSaveFeedback();saveName=editor.levelName;ignoreSubmittedClear=false}
   modal=which;editor.panelOpen=true
 }
-function closeModal(){editor.panelOpen=false}
+function closeModal(){saveToPublish.cancel();editor.panelOpen=false}
+/** Handle server acknowledgement outside the React render. */
+export function updateEditorModalFlow(){
+  if(!editor.open||!editor.panelOpen||modal!=='save'){saveToPublish.cancel();return}
+  if(saveToPublish.shouldResume(saveFeedback))openModal('publish')
+}
 export function openPublishFromTest(){openEditor();openModal('publish')}
 function submitSave(){
   if(saveFeedback.pendingSince)return
   editor.levelName=saveName
-  saveCurrentLevel()
+  const before=saveFeedback.confirmedSaves
+  if(saveCurrentLevel())saveToPublish.submitted(before)
 }
 function changeSaveName(value:string){
   if(ignoreSubmittedClear){
@@ -309,7 +318,7 @@ const Dialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
   const field=(name:string,value:string,onChange:(v:string)=>void,onSubmit?:(v:string)=>void)=><Input placeholder={name} value={value} color={PAL.outline} placeholderColor={Color4.create(.27,.38,.53,1)} fontSize={22} onChange={onChange} onSubmit={onSubmit}
     uiTransform={{width:'100%',height:49,margin:{top:4,bottom:8},padding:{left:12,right:12},borderWidth:2,borderColor:PAL.rim,borderRadius:8}} uiBackground={{color:Color4.create(.90,.96,1,1)}}/>
   const row=(children:any)=><UiEntity uiTransform={{width:'100%',height:56,flexDirection:'row',alignItems:'center',justifyContent:'space-between',pointerFilter:'none'}}>{children}</UiEntity>
-  const back=()=>openModal('tools')
+  const back=()=>openModal(modal==='save'&&saveToPublish.active?'publish':'tools')
   return (
     <UiEntity uiTransform={{positionType:'absolute',position:{top:0,left:0,right:0,bottom:0},flexDirection:'column',alignItems:'center',justifyContent:'center',padding:{bottom:phone&&modal==='save'?96:0},pointerFilter:'block'}}
       uiBackground={{color:Color4.create(0,0,0,.68)}}>
@@ -379,10 +388,10 @@ const PublishDialog=(props:{layout:ReturnType<typeof editorViewport>})=>{
         {row('counts',counts())}
         {row('publishTest',tested?label('publishPassed')+' · '+testProof.proof.length/3:label('publishNotTested'),tested?PAL.good:PAL.bad)}
         <Space h={9}/>
-        <Text value={!hasPublishName()?label('publishNeedName'):!tested?label('publishNeedTest'):!hasCreatorWallet()?label('publishNeedProfile'):label('publishPublicHint')} w={inner} h={48} size={18} wrap/>
+        <Text value={!hasSavedPublishDraft()?label('publishNeedName'):!tested?label('publishNeedTest'):!hasCreatorWallet()?label('publishNeedProfile'):label('publishPublicHint')} w={inner} h={48} size={18} wrap/>
         <Space h={8}/>
-        {footer([close,<Space w={12}/>,<Button id="ed-pub-review" label={label(!hasPublishName()?'save':!tested?'test':'publish')} w={190} h={46} accent
-          disabled={hasPublishName()&&tested&&!ready} onClick={()=>{if(!hasPublishName())openModal('save');else if(!tested){closeModal();runTest()}else if(ready)state.phase='confirm'}}/>])}
+        {footer([close,<Space w={12}/>,<Button id="ed-pub-review" label={label(!hasSavedPublishDraft()?'save':!tested?'test':'publish')} w={190} h={46} accent
+          disabled={hasSavedPublishDraft()&&tested&&!ready} onClick={()=>{if(!hasSavedPublishDraft())openModal('save',true);else if(!tested){closeModal();runTest()}else if(ready)state.phase='confirm'}}/>])}
       </UiEntity>}
       {phase==='confirm'&&<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
         <OutlineLabel value={label('publishConfirm')} color={PAL.amber} width="100%" height={38} fontSize={27}/>

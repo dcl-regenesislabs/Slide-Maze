@@ -24,7 +24,7 @@ export const myLevels = {
 const SERVER_TIMEOUT_MS = 10_000
 
 // Save feedback belongs to the save form, not the painting instructions.
-export const saveFeedback = { text: '', kind: 'info' as 'info'|'ok'|'bad', pendingSince: 0 }
+export const saveFeedback = { text: '', kind: 'info' as 'info'|'ok'|'bad', pendingSince: 0, confirmedSaves:0 }
 export function resetSaveFeedback() {
   if (!saveFeedback.pendingSince) Object.assign(saveFeedback,{text:'',kind:'info'})
 }
@@ -40,10 +40,11 @@ export function resetPublishFeedback() {
 export const creatorAddress=()=>getPlayer()?.userId??''
 export const creatorName=()=>cleanName(getPlayer()?.name??'')||creatorAddress().slice(-4)
 export const hasPublishName=()=>!!cleanName(editor.levelName)
+export const hasSavedPublishDraft=()=>!!editor.savedId&&hasPublishName()
 export const hasCreatorWallet=()=>validOwner(creatorAddress())
 export const proposedPublicName=()=>hasCreatorWallet()?publicLevelName(editor.levelName,creatorAddress()):''
 export const hasCompletedEditorTest=()=>!!testProof.proof&&testProof.code===editorCode()
-export const canPublishEditorLevel=()=>hasCompletedEditorTest()&&!!proposedPublicName()
+export const canPublishEditorLevel=()=>hasSavedPublishDraft()&&hasCompletedEditorTest()&&!!proposedPublicName()
 export const completedEditorTestRun=()=>session.solved&&session.levelIndex<0&&session.communityLevelId===null&&testProof.runningCode===session.code&&testProof.code===session.code&&hasCompletedEditorTest()
 export function confirmPublication(){
   if(publishFeedback.phase!=='confirm'||!canPublishEditorLevel())return
@@ -82,22 +83,25 @@ export function openMyLevels() {
 
 export const closeMyLevels = () => (myLevels.panelOpen = false)
 
-export function saveCurrentLevel() {
-  if (saveFeedback.pendingSince) return
+export function saveCurrentLevel():boolean {
+  if (saveFeedback.pendingSince) return false
   const name = editor.levelName.trim().slice(0, MAX_NAME_LENGTH)
   if (!name) {
     Object.assign(saveFeedback,{kind:'bad',text:t('editor.nameRequired')})
-    return
+    return false
   }
   // another draft already has this name (the server checks too; this answers at once when the list is known)
   const taken = myLevels.list.find((l) => l.id !== editor.savedId && l.name.trim().toLowerCase() === name.toLowerCase())
   if (taken) {
     Object.assign(saveFeedback,{kind:'bad',text:t('editor.nameTaken',{name:taken.name})})
-    return
+    return false
   }
   if (send(() => room.send('saveLevel', { id: editor.savedId, name, code: editorCode(), author: myName() }))) {
     Object.assign(saveFeedback,{kind:'info',text:t('editor.saving'),pendingSince:Date.now()})
-  } else Object.assign(saveFeedback,{kind:'bad',text:myLevels.message})
+    return true
+  }
+  Object.assign(saveFeedback,{kind:'bad',text:myLevels.message})
+  return false
 }
 
 export const loadMyLevel = (id: string) => send(() => room.send('getLevel', { id }))
@@ -242,7 +246,10 @@ export function setupLevelStore() {
   })
   room.onMessage('saveResult', (data) => {
     myLevels.waitingSince = 0
-    if (data.ok && data.id) editor.savedId = data.id
+    if (data.ok && data.id) {
+      editor.savedId = data.id
+      saveFeedback.confirmedSaves++
+    }
     const text = data.reason === 'nameTaken' ? t('editor.nameTaken', { name: editor.levelName.trim() }) : data.message
     Object.assign(saveFeedback,{kind:data.ok?'ok':'bad',text,pendingSince:0})
     myLevels.message = data.ok ? '' : data.message
