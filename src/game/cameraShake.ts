@@ -5,6 +5,7 @@
 
 import { engine, Entity, MainCamera, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { isUnityDesktop } from '../hud/platform'
 
 const DURATION_S = 0.28
 const MOVE = 0.07 // metres at full strength
@@ -20,6 +21,8 @@ let seed = 0
 
 /** Shake the camera, `strength` 0..1, fading with the impact's distance from the camera when `at` is given. */
 export function cameraShake(strength: number, at?: Vector3) {
+  // Avoid the abrupt switch to a temporary impact camera on Unity desktop (#80).
+  if (isUnityDesktop()) return
   const view = Transform.getOrNull(engine.CameraEntity)
   if (view === null) return
   if (at) {
