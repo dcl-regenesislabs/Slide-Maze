@@ -1,7 +1,7 @@
 import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
-import { community, canJumpCommunity, closeCommunitySearch, closeCommunityToLobby, communityNeighbor, cycleCommunity, jumpCommunity,
+import { community, canJumpCommunity, closeCommunitySearch, closeCommunityToLobby, communityNeighbor, communityVoteFailed, cycleCommunity, jumpCommunity,
   openCommunitySearch, randomCommunity, retryCommunity, selectedCommunity, showTopCommunity, submitCommunitySearch, voteCommunity } from '../game/communitySelector'
-import { COMMUNITY_MAX_QUERY } from '../shared/community'
+import { COMMUNITY_MAX_QUERY, CommunitySummary } from '../shared/community'
 import { t } from '../i18n'
 import { portalTransition } from '../game/portalTransition'
 import { previewStatus } from '../game/communityPreview'
@@ -40,6 +40,27 @@ const IconPill = (props: { id:string; icon:string; w:number; h:number; count?:nu
     </UiEntity>
   )
 }
+const VoteButtons = (props: { id: string; item: CommunitySummary | null; disabled: boolean }) => (
+  <UiEntity uiTransform={{flexDirection:'row',alignItems:'center',pointerFilter:'none'}}>
+    <IconPill id={props.id+'-like'} icon="community_like" w={S(112)} h={S(44)} count={props.item?.likes??0}
+      accent={props.item?.vote===1} disabled={props.disabled} onClick={()=>voteCommunity(1)}/>
+    <UiEntity uiTransform={{width:S(16),pointerFilter:'none'}}/>
+    <IconPill id={props.id+'-dislike'} icon="community_dislike" w={S(112)} h={S(44)} count={props.item?.dislikes??0}
+      accent={props.item?.vote===-1} disabled={props.disabled} onClick={()=>voteCommunity(-1)}/>
+  </UiEntity>
+)
+
+export const CommunityCompletionVote = ({ item }: { item: CommunitySummary }) => {
+  const failed = communityVoteFailed(item.id)
+  const label = failed ? 'community.voteError' : community.voting ? 'community.voting' : 'community.rateLevel'
+  return (
+    <UiEntity uiTransform={{width:'100%',height:S(81),flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
+      <OutlineLabel value={t(label)} width="100%" height={S(26)} fontSize={FS(16)} color={failed?PAL.bad:PAL.dim}/>
+      <VoteButtons id="community-completion" item={item} disabled={community.voting||portalTransition.active}/>
+    </UiEntity>
+  )
+}
+
 const LabeledIcon = (props:{id:string;icon:string;label:string;onClick:()=>void;disabled?:boolean})=>(
   <UiEntity uiTransform={{width:S(92),height:S(79),flexDirection:'column',alignItems:'center',pointerFilter:'none'}}>
     <IconPill id={props.id} icon={props.icon} w={S(65)} h={S(50)} onClick={props.onClick} disabled={props.disabled}/>
@@ -98,9 +119,7 @@ const Footer = ()=>{
         <OutlineLabel value={item?t('community.by',{author:short(item.author,22)})+'   •   '+(community.offset+community.index+1)+' / '+community.total:''}
           color={PAL.dim} fontSize={FS(16)} width="100%" height={metaH}/>
         <UiEntity uiTransform={{width:'100%',height:actionH,margin:{top:gap},flexDirection:'row',justifyContent:'center',alignItems:'center',pointerFilter:'none'}}>
-          <IconPill id="community-like" icon="community_like" w={S(112)} h={S(44)} count={item?.likes??0} accent={item?.vote===1} disabled={!canVote} onClick={()=>voteCommunity(1)}/>
-          <UiEntity uiTransform={{width:S(16),height:actionH,pointerFilter:'none'}}/>
-          <IconPill id="community-dislike" icon="community_dislike" w={S(112)} h={S(44)} count={item?.dislikes??0} accent={item?.vote===-1} disabled={!canVote} onClick={()=>voteCommunity(-1)}/>
+          <VoteButtons id="community" item={item} disabled={!canVote}/>
           <UiEntity uiTransform={{width:S(26),height:actionH,pointerFilter:'none'}}/>
           <UiEntity uiTransform={{height:actionH,opacity:canJump?1:.60,pointerFilter:'none',justifyContent:'center'}}>
             <PillButton id="community-jump" label={t('community.jump')} sprite="buttons_labeled/btn_community_jump" accent width={S(172)} height={S(46)} disabled={!canJump} onClick={jumpCommunity}/>
@@ -119,6 +138,7 @@ export const CommunitySelectorUI = ()=>{
   )
   const busy=community.loadingPage||community.loadingDetail||community.randomizing||portalTransition.active
   const item=selectedCommunity()
+  const voteFailed=communityVoteFailed(item?.id)
   // Keep the 3D board visible while changing puzzles; only errors and an empty catalog need a modal.
   const message=community.error==='page'?t('community.pageError'):
     community.error==='detail'?t('community.detailError'):
@@ -141,8 +161,8 @@ export const CommunitySelectorUI = ()=>{
       </UiEntity>
       <Arrow direction={-1}/><Arrow direction={1}/>
       {message&&<BusyMessage text={message} retry={community.error==='page'||community.error==='detail'}/>}
-      {community.error==='vote'||community.error==='random'?<UiEntity uiTransform={{positionType:'absolute',position:{bottom:footerLayout().height+S(28),left:0},width:'100%',alignItems:'center',pointerFilter:'none'}}>
-        <OutlineLabel value={t(community.error==='vote'?'community.voteError':'community.randomError')} fontSize={FS(18)} color={PAL.bad} width={S(640)} height={S(36)}/>
+      {voteFailed||community.error==='random'?<UiEntity uiTransform={{positionType:'absolute',position:{bottom:footerLayout().height+S(28),left:0},width:'100%',alignItems:'center',pointerFilter:'none'}}>
+        <OutlineLabel value={t(voteFailed?'community.voteError':'community.randomError')} fontSize={FS(18)} color={PAL.bad} width={S(640)} height={S(36)}/>
       </UiEntity>:null}
       {waiting&&<UiEntity uiTransform={{positionType:'absolute',position:{top:'35%',left:0},width:'100%',alignItems:'center',pointerFilter:'none'}}>
         <OutlineLabel value={t('community.loading')} width={S(420)} height={S(30)} fontSize={FS(16)} color={PAL.dim}/>
