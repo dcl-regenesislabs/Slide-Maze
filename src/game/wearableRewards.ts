@@ -1,13 +1,13 @@
 // Client side of the wearable rewards (src/shared/rewards.ts). The server decides who earned what and sends
 // 'claimWearable'; the claim runs here because it POSTs to the Rewards dispenser with this player's wallet as beneficiary.
 //
-// The dispenser key is the whole authorization (non-captcha dispenser), so the request goes UNSIGNED. signedFetch adds
-// the session metadata (realm, origin), which the Rewards API rejects from a preview realm ("Invalid metadata content").
+// The dispenser key is the whole authorization (non-captcha dispenser), so the request goes UNSIGNED with plain fetch.
+// signedFetch would add the session metadata (realm, origin), which the Rewards API rejects from a preview realm
+// ("Invalid metadata content").
 // Same approach as My-Dear-Pet (src/client/wearables.ts there).
 
 import { getPlayer } from '@dcl/sdk/players'
 import { engine, InputAction, inputSystem, PointerEventType } from '@dcl/sdk/ecs'
-import { signedFetch } from '~system/SignedFetch'
 import { room } from '../shared/messages'
 import { REWARDS_API, REWARDS_CATALYST, rewardById, rewardReady } from '../shared/rewards'
 import { showRewardPopup } from '../hud/rewardPanel'
@@ -19,17 +19,8 @@ const claiming = new Set<string>() // the server may ask more than once: never c
 type Res = { ok: boolean; status: number; body: string }
 
 async function post(url: string, body: string): Promise<Res> {
-  const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }
-  if (typeof fetch === 'function') {
-    try {
-      const r = await fetch(url, init)
-      return { ok: r.ok, status: r.status, body: await r.text() }
-    } catch (e) {
-      console.log('[REWARDS] plain fetch unavailable, signing instead', e)
-    }
-  }
-  const r = await signedFetch({ url, init })
-  return { ok: r.ok, status: r.status, body: r.body ?? '' }
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+  return { ok: r.ok, status: r.status, body: await r.text() }
 }
 
 /** The Rewards API's short error code (e.g. campaign_disabled), so a debug toast fits its frame. */
@@ -45,8 +36,11 @@ function shortError(body: string): string {
 async function claim(id: string) {
   const r = rewardById(id)
   if (!rewardReady(r) || claiming.has(id)) return
-  const beneficiary = getPlayer()?.userId ?? ''
-  if (!beneficiary) return // no wallet yet (guest): the server asks again next time
+  // Guests have a userId too, but it is a throwaway wallet: never mint to it. The grant stays pending on the server and
+  // is claimed if this player comes back signed in with a wallet.
+  const me = getPlayer()
+  if (!me || me.isGuest || !me.userId) return
+  const beneficiary = me.userId
   claiming.add(id)
   try {
     const res = await post(

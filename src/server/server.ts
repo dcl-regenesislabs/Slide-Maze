@@ -72,8 +72,7 @@ function withScores(progress: Progress): Progress {
 }
 
 /** Finishing HAT_LEVELS different main levels earns the hat (also for players who got there before rewards existed). */
-const checkHat = (address: string, progress: Progress) =>
-  Object.keys(progress).length >= HAT_LEVELS ? grantWearable(address, 'hat') : Promise.resolve()
+const hasHatLevels = (progress: Progress) => Object.keys(progress).length >= HAT_LEVELS
 
 const totalScore = (progress: Progress) => Object.values(progress).reduce((sum, p) => sum + (p.s ?? 0), 0)
 
@@ -177,9 +176,9 @@ export function initServer() {
     )
     const total = totalScore(progress)
     sendBoard(address, total > 0 ? await updateBoard(address, data.name, total) : await loadBoard())
-    // granting asks for every pending claim; otherwise just ask for what is still pending from earlier sessions
-    if (Object.keys(progress).length >= HAT_LEVELS) await checkHat(address, progress)
-    else await requestPendingClaims(address)
+    // grant silently (players who reached it before rewards existed), then one ask for everything still pending
+    if (hasHatLevels(progress)) await grantWearable(address, 'hat', false)
+    await requestPendingClaims(address)
   })
 
   // Periodic refresh. It also carries the name, so a board entry made before the profile loaded gets its real name.
@@ -215,7 +214,8 @@ export function initServer() {
     }
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
-    await checkHat(address, progress)
+    // only the run that completes a NEW level can cross the threshold; grantWearable ignores repeats
+    if (!old && hasHatLevels(progress)) await grantWearable(address, 'hat')
   })
 
   room.onMessage('tutorialSeen', async (_data, context) => {

@@ -19,6 +19,9 @@ function withGrants(address: string, change: (g: Grants) => void | Promise<void>
     .then(async () => change(await load(address)))
     .catch((e) => console.log(`[SERVER] wearable grants for ${address} failed: ${String(e)}`))
   queues.set(address, run)
+  void run.then(() => {
+    if (queues.get(address) === run) queues.delete(address) // nothing queued after it: drop the entry
+  })
   return run
 }
 
@@ -37,23 +40,27 @@ const save = async (address: string, g: Grants) => {
   if (!(await Storage.player.set(address, KEY, JSON.stringify(g)))) console.log(`[SERVER] could not save wearable grants for ${address}`)
 }
 
-/** Asks the client to claim every earned, undelivered reward whose dispenser is configured. */
-function askToClaim(address: string, g: Grants) {
-  for (const r of WEARABLE_REWARDS) {
-    const grant = g[r.id]
-    if (grant && !grant.delivered && rewardReady(r)) room.send('claimWearable', { id: r.id }, { to: [address] })
-  }
+const askOne = (address: string, id: RewardId) => {
+  if (rewardReady(rewardById(id))) room.send('claimWearable', { id }, { to: [address] })
 }
 
-/** Records that the player earned this reward (once) and asks for the claim. */
-export const grantWearable = (address: string, id: RewardId) =>
+/** Asks the client to claim every earned, undelivered reward whose dispenser is configured. */
+function askToClaim(address: string, g: Grants) {
+  for (const r of WEARABLE_REWARDS) if (g[r.id] && !g[r.id]!.delivered) askOne(address, r.id)
+}
+
+/**
+ * Records that the player earned this reward. The claim is asked for only the moment it is first earned (`ask`): a claim
+ * that fails is retried on the next join (requestPendingClaims), never on every level or publish, so an undeliverable
+ * reward does not hit the dispenser again and again.
+ */
+export const grantWearable = (address: string, id: RewardId, ask = true) =>
   withGrants(address, async (g) => {
-    if (!g[id]) {
-      g[id] = { at: Date.now(), delivered: false }
-      await save(address, g)
-      console.log(`[SERVER] ${address} earned the ${id} wearable`)
-    }
-    askToClaim(address, g)
+    if (g[id]) return
+    g[id] = { at: Date.now(), delivered: false }
+    await save(address, g)
+    console.log(`[SERVER] ${address} earned the ${id} wearable`)
+    if (ask) askOne(address, id)
   })
 
 /** DEBUG_REWARDS only: forget this grant and earn it again, so the claim flow runs on every key press. */

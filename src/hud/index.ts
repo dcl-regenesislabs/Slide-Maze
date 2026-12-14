@@ -15,6 +15,7 @@ import { phoneHint } from './pushPrompt'
 import { Vector3 } from '@dcl/sdk/math'
 import { mobile, resolvePlatform } from './platform'
 import { pollLanguage } from '../i18n'
+import { rewardPopupOpen } from './rewardPanel'
 
 // Jump off while the Jump button pushes. The push emote and the top-down view set their own (freeze-all) modifier on the
 // player and lift it when done; this only adds its own when there is none, and only removes the one it added.
@@ -87,7 +88,7 @@ export function setupHud() {
     }
     // the phone's "Tap to push" hint is retired by the first push
     if (pushEffort.active) phoneHint.done = true
-    const panelOpen = session.communityOpen || session.lobbyTour || options.open || editor.panelOpen || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || (talk.open && (!talk.coach || talk.next))
+    const panelOpen = session.communityOpen || session.lobbyTour || options.open || editor.panelOpen || session.menuOpen || session.codeOpen || myLevels.panelOpen || soundPanel.open || languagePanel.open || welcome.open || complete || rewardPopupOpen() || (talk.open && (!talk.coach || talk.next))
     // world.ts: E does not push under a panel, nor in the moment after Juno's dialog closes (that E only closed it)
     session.uiOpen = panelOpen || Date.now() - talk.closedAt < 300
 
