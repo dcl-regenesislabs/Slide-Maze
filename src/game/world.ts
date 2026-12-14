@@ -1,7 +1,7 @@
 // The 3D side of the game (greybox look): spawns a level from data, detects the avatar pushing a block,
 // animates the slide, and tells the session when the level is solved. All the rules live in logic.ts.
 
-import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MeshCollider, MeshRenderer, PointerEventType, inputSystem, Transform, TriggerArea, triggerAreaEventsSystem, VisibilityComponent } from '@dcl/sdk/ecs'
+import { Animator, AssetLoad, AvatarEmoteCommand, ColliderLayer, GltfContainerLoadingState, engine, ParticleSystem, PBParticleSystem_BlendMode, Entity, GltfContainer, InputAction, InputModifier, Material, MeshCollider, MeshRenderer, PointerEventType, inputSystem, Transform, VisibilityComponent } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { copyToClipboard, movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { cameraShake } from './cameraShake'
@@ -10,6 +10,7 @@ import { buildCave, buildLevelLights } from './cave'
 import { iceModel, slabEntity, SNOW_MODELS, snowModel, stoneModel } from './tiles'
 import { buildCeiling, buildCrystals, buildWallRing, ringAround } from './wallRing'
 import { LOBBY_SPAWN } from './lobby'
+import { inDoorway } from './doorway'
 import { exitGlow, setGlow } from './doorGlow'
 import { ARROW_DIR, DIRS, DIR_DELTA, Dir, FAN_DIR, Level, Pt } from './grid'
 import { LEVELS, levelCode } from './levels'
@@ -446,7 +447,6 @@ function clearLevel() {
   if (!rt) return
   exitReachCache=null
   blockGlow.clear()
-  if (rt.door?.zone) triggerAreaEventsSystem.removeOnTriggerEnter(rt.door.zone)
   if(rt.editorCanvas)for(const row of rt.editorCanvas.cells)for(const cell of row)for(const entity of cell)engine.removeEntity(entity)
   for (const e of rt.entities) engine.removeEntity(e)
   stopWind()
@@ -836,7 +836,7 @@ const DOOR_WAIT = 1 // pause between the runes lighting and the doors opening
 const DOOR_OPEN_TIME = 1 // length of the DoorOpen clip in ExitDoor.glb
 
 /** The exit door: dark runes and shut until the level is solved, then runes up, a pause, then the DoorOpen clip. */
-type DoorState = { entity: Entity; gate: Entity; zone: Entity | null; target: boolean; t: number; started: boolean; open: number; cx: number; cz: number }
+type DoorState = { entity: Entity; gate: Entity; outward: { x: number; z: number }; target: boolean; t: number; started: boolean; open: number; cx: number; cz: number }
 
 /**
  * An invisible box collider, for what the door models do not cover: the shut doors, the open edges of the gateway. `lat` runs
@@ -894,23 +894,13 @@ function buildAnnex(r: Runtime, borderPt: Pt, side: Dir, withDoor: boolean): Doo
   GltfContainer.create(e, { src: withDoor ? EXIT_MODEL : ENTRANCE_MODEL, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: ColliderLayer.CL_PHYSICS })
   r.entities.push(e)
   let gate = e
-  let zone: Entity | null = null
   if (withDoor) {
     exitGlow(e, 0) // dark and dim until unlocked
     // held on its first frame (closed) with speed 0, as the plates do: an Animator that is not playing can show the open pose
     Animator.create(e, { states: [{ clip: 'DoorOpen', playing: true, loop: false, speed: 0, shouldReset: true }] })
     gate = blocker(r, edge, o, 0, 0, 2.75, 3, 5.5, 0.6) // the shut doors (the leaves move, a model collider would not); taken away once they have swung open
-    // the trigger: the tile past the door. Walking onto it after the doors are open finishes the level
-    zone = engine.addEntity()
-    Transform.create(zone, { position: Vector3.create(cx + o.x * TILE, ANNEX_TOP + 1.5, cz + o.z * TILE), scale: Vector3.create(TILE * 0.8, 3, TILE * 0.8) })
-    TriggerArea.setBox(zone, ColliderLayer.CL_PLAYER)
-    r.entities.push(zone)
-    triggerAreaEventsSystem.onTriggerEnter(zone, (result) => {
-      if (result.trigger?.entity !== engine.PlayerEntity) return
-      if (rt?.door && rt.door.open >= 1 && session.unlocked && !session.solved) completeLevel()
-    })
   }
-  return { entity: e, gate, zone, target: false, t: 0, started: false, open: 0, cx, cz }
+  return { entity: e, gate, outward: o, target: false, t: 0, started: false, open: 0, cx, cz }
 }
 
 // Invisible walls all round the level square: the player can no longer walk or jump off the sides (only holes drop you).
@@ -1560,6 +1550,13 @@ function doorSystem(dt: number) {
     }
     d.open = Math.max(0, Math.min(1, (d.t - openAt) / DOOR_OPEN_TIME))
     if (d.open >= 0.5 && MeshCollider.has(d.gate)) MeshCollider.deleteFrom(d.gate) // the doors are wide enough apart now
+    // A runner can reach the exit tile before the clip finishes. Check it
+    // every frame once open, even if the avatar is stationary at the wall.
+    if (d.open >= 1 && session.unlocked && !session.solved && !topDownView.on && Transform.has(engine.PlayerEntity)) {
+      const player = Transform.get(engine.PlayerEntity).position
+      const door = Transform.get(d.entity).position
+      if (inDoorway(player, door, d.outward, TILE / 2, TILE * 1.5, TILE / 2)) completeLevel()
+    }
   }
 }
 
