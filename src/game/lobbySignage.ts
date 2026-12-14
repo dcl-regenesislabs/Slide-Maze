@@ -3,6 +3,8 @@
 // replacing GltfContainer.src during startup caused Bevy to lose the three localized meshes.
 import { engine, Entity, GltfContainer, GltfContainerLoadingState, GltfNodeModifiers, Material } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
+import { lobbyCutout } from './lobbyCutout'
+import { mobile, resolvePlatform } from '../hud/platform'
 import { onLanguageChanged, uiLang } from '../i18n'
 
 const MODELS = ['Leaderboard', 'LevelsPanel', 'EditorPanel', 'CommunityPanel'] as const
@@ -28,24 +30,20 @@ export function setupLobbySignage() {
           modifiers: [{
             path: '',
             castShadows: false,
-            material: {
-              material: {
-                $case: 'unlit',
-                unlit: {
-                  texture: Material.Texture.Common({ src }),
-                  diffuseColor: Color4.White(),
-                  // Letter cutouts use exactly the same alpha threshold as the GLB.
-                  alphaTest: model === 'Leaderboard' ? undefined : .25,
-                  castShadows: false
-                }
-              }
-            }
+            material: model === 'Leaderboard'
+              ? { material: { $case: 'unlit', unlit: { texture: Material.Texture.Common({ src }), diffuseColor: Color4.White(), castShadows: false } } }
+              : lobbyCutout(src, 0.25)
           }]
         })
       }
     }
   }
   onLanguageChanged(apply)
+  void resolvePlatform().then(() => {
+    if (!mobile()) return
+    applied.clear()
+    apply()
+  })
   // The composite can become available after main(). Bind its signs once.
   engine.addSystem(() => {
     let found = false

@@ -10,8 +10,9 @@
 // The doors' own placement and
 // turn are never touched here, so they can be moved freely in the Hub: code only reads their transform.
 
-import { Animator, ColliderLayer, engine, Entity, GltfContainer, MeshCollider, Transform, TriggerArea, triggerAreaEventsSystem } from '@dcl/sdk/ecs'
+import { Animator, ColliderLayer, engine, Entity, GltfContainer, MeshCollider, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { inDoorway } from './doorway'
 import { exitGlow } from './doorGlow'
 import { openEditor } from './editor'
 import { openCommunitySelector } from './communitySelector'
@@ -37,10 +38,8 @@ interface LobbyDoor {
   role: Role
   entity: Entity
   gate: Entity // invisible collider that keeps the shut doors shut (the leaves move, a model collider would not)
-  zone: Entity // the doorway: walking into it with the doors open triggers the door's action
   glow: number // 0..1
   open: number // 0 = shut, 1 = fully open
-  inside: boolean // local player occupies the doorway
   used: boolean // re-arm only after leaving the doorway
   want: boolean // the player is close
   forced: boolean // held open whoever is near (the first-visit welcome opens the Levels door for the player, see intro.ts)
@@ -108,28 +107,8 @@ export function setupLobbyDoors() {
     Transform.create(gate, { position: Vector3.create(t.position.x, t.position.y + 2.75, t.position.z), rotation: t.rotation, scale: Vector3.create(3, 5.5, 0.6) })
     MeshCollider.setBox(gate, ColliderLayer.CL_PHYSICS)
 
-    // The doorway: from just in front of the door to just behind it. Not further behind: the Editor door stands against
-    // the lobby wall, which starts right at its back, so a zone past the door could never be reached there.
-    const zone = engine.addEntity()
-    Transform.create(zone, {
-      position: Vector3.create(t.position.x + inward.x * 0.3, t.position.y + 1.5, t.position.z + inward.z * 0.3),
-      rotation: t.rotation,
-      scale: Vector3.create(2.4, 3, 1.6)
-    })
-    TriggerArea.setBox(zone, ColliderLayer.CL_PLAYER)
-
     const flat = Vector3.normalize(Vector3.create(inward.x, 0, inward.z))
-    const door: LobbyDoor = { role, entity, gate, zone, glow: 0, open: 0, want: false, inside: false, used: false, forced: false, inward: flat }
-    triggerAreaEventsSystem.onTriggerEnter(zone, (result) => {
-      if (result.trigger?.entity !== engine.PlayerEntity) return
-      door.inside = true
-    })
-    triggerAreaEventsSystem.onTriggerExit(zone, (result) => {
-      if (result.trigger?.entity !== engine.PlayerEntity) return
-      door.inside = false
-      door.used = false
-    })
-    doors.push(door)
+    doors.push({ role, entity, gate, glow: 0, open: 0, want: false, used: false, forced: false, inward: flat })
   }
   engine.addSystem(lobbyDoorSystem, 6, 'sm-lobby-doors')
 }
@@ -176,13 +155,17 @@ function lobbyDoorSystem(dt: number) {
       st.speed = -1 // the clip plays backwards
       st.shouldReset = false
     }
-    if (session.inLobby && !session.communityOpen && !session.lobbyTour && d.inside && !d.used && d.open >= 1 && !portalTransition.active) {
+    // The fade can start as soon as the gate clears. Positive depth faces the lobby.
+    const passable = d.open >= 0.5
+    const inside = inDoorway(p, dp, d.inward, -4.5, 1.1, 1.2)
+    if (!inside) d.used = false
+    if (session.inLobby && !session.communityOpen && !session.lobbyTour && inside && !d.used && passable && !portalTransition.active) {
       d.used = true
       beginPortalTransition(actions[d.role])
     }
     // the doorway is passable once the leaves are well apart
     const blocked = MeshCollider.has(d.gate)
-    if (d.open >= 0.5 && blocked) MeshCollider.deleteFrom(d.gate)
-    else if (d.open < 0.5 && !blocked) MeshCollider.setBox(d.gate, ColliderLayer.CL_PHYSICS)
+    if (passable && blocked) MeshCollider.deleteFrom(d.gate)
+    else if (!passable && !blocked) MeshCollider.setBox(d.gate, ColliderLayer.CL_PHYSICS)
   }
 }

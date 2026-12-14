@@ -21,6 +21,8 @@ import {
   Transform
 } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { mobile, resolvePlatform } from '../hud/platform'
+import { lobbyCutout } from './lobbyCutout'
 import { dust } from './fx'
 import { session } from './session'
 import { sfx } from './sfx'
@@ -146,6 +148,9 @@ export function setupLobbyPenguin() {
   MeshRenderer.setPlane(st.bubble)
   Billboard.create(st.bubble, { billboardMode: BillboardMode.BM_Y })
   setBubbleTexture('question')
+  void resolvePlatform().then(() => {
+    if (mobile()) setBubbleTexture(st.bubbleShown ?? 'question')
+  })
 
   st.dir = 1 // starts behind the cube, facing +Z
   engine.addSystem(lobbyPenguinSystem, 7, 'sm-lobby-penguin')
@@ -454,7 +459,7 @@ const cubeWorld = () => Vector3.create(st.cubePos.x, FLOOR_Y + CUBE_SIZE / 2, st
 const bubbleWorld = () => Vector3.create(st.pos.x, FLOOR_Y + BUBBLE_HEIGHT * PENGUIN_SCALE, st.pos.z)
 
 function setBubbleTexture(b: Bubble) {
-  Material.setBasicMaterial(st.bubble, { texture: Material.Texture.Common({ src: BUBBLES[b] }), alphaTest: 0.5 })
+  Material.createOrReplace(st.bubble, lobbyCutout(BUBBLES[b], 0.5))
 }
 
 function showBubble(b: Bubble) {
