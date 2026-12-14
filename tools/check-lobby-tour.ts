@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
-import { lobbyTourLayout, penguinShot, TourDoor, tourEntryPosition, tourDoorReady, TOUR_ENTRY_SECONDS, TOUR_ENTRY_BLEND_SECONDS, TOUR_OPEN_TIMEOUT_SECONDS, TOUR_LINES, TOUR_OVERVIEW_SECONDS, tourEase } from '../src/game/lobbyTourLayout'
+import { lobbyTourLayout, penguinShot, TourDoor, tourEntryPosition, tourDoorReady, TOUR_ENTRY_SECONDS, TOUR_ENTRY_BLEND_SECONDS, TOUR_OPEN_TIMEOUT_SECONDS, TOUR_OVERVIEW_SECONDS, tourEase } from '../src/game/lobbyTourLayout'
 import { EN } from '../src/i18n/en'
 import { ES } from '../src/i18n/es'
 import { PT } from '../src/i18n/pt'
@@ -21,8 +21,16 @@ const doors={editor:getDoor('Door Editor'),community:getDoor('Door Community Lev
 const penguin=Vector3.create(64,0,12),cube=Vector3.create(64,0,13.5)
 const layout=lobbyTourLayout(doors,penguin,cube)
 assert.equal(layout.shots.length,6)
-assert.deepEqual(layout.shots.map(s=>s.text),[...TOUR_LINES])
-for(const key of TOUR_LINES)assert.ok(EN[key]&&ES[key]&&PT[key],key+' translated')
+assert.deepEqual(layout.pages, [
+  { key: 'intro.greet.1', shot: 0 },
+  { key: 'intro.greet.2', shot: 1 },
+  { key: 'intro.greet.3', shot: 2 },
+  { key: 'intro.greet.editorReward', shot: 2 },
+  { key: 'intro.greet.4', shot: 3 },
+  { key: 'intro.greet.5', shot: 4 },
+  { key: 'intro.greet.6', shot: 5 }
+])
+for(const {key} of layout.pages)assert.ok(EN[key]&&ES[key]&&PT[key],key+' translated')
 
 /** Pinhole projection of a world point into a shot. This checks the actual
  * composite signs, not just the nominal door centres. */
@@ -69,4 +77,4 @@ assert.equal(tourDoorReady(.2,true),false,'wait for eye-level camera blend')
 assert.equal(tourDoorReady(TOUR_ENTRY_BLEND_SECONDS,false),false,'wait for the actual door')
 assert.equal(tourDoorReady(1.8,true),true,'enter once door is open')
 assert.equal(tourDoorReady(TOUR_OPEN_TIMEOUT_SECONDS,false),true,'bounded fallback if door cannot notify readiness')
-console.log('Lobby tour: six translated shots, actual door signs, panoramic sweep, moving penguin framing and stationary Juno/entry path passed.')
+console.log('Lobby tour: seven translated lines across six shots, actual door signs, panoramic sweep, moving penguin framing and stationary Juno/entry path passed.')

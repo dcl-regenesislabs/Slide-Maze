@@ -3,8 +3,7 @@
 import { Vector3 } from '@dcl/sdk/math'
 
 export type TourDoor = { pos:Vector3; inward:Vector3 }
-export type TourShot = { pos:Vector3; look:Vector3; fov:number; text:string }
-export const TOUR_LINES = ['intro.greet.1','intro.greet.2','intro.greet.3','intro.greet.4','intro.greet.5','intro.greet.6'] as const
+export type TourShot = { pos:Vector3; look:Vector3; fov:number; lines:string[] }
 export const TOUR_ENTRY_SECONDS = 2.15
 export const TOUR_ENTRY_BLEND_SECONDS = .8
 export const TOUR_OPEN_TIMEOUT_SECONDS = 3.6
@@ -18,13 +17,13 @@ export const tourEase=(k:number)=>{k=Math.max(0,Math.min(1,k));return k*k*(3-2*k
 export const tourDoorReady=(elapsed:number,open:boolean)=>elapsed>=TOUR_ENTRY_BLEND_SECONDS&&(open||elapsed>=TOUR_OPEN_TIMEOUT_SECONDS)
 export const tourEntryPosition=(start:Vector3,end:Vector3,elapsed:number)=>blend(start,end,tourEase(elapsed/TOUR_ENTRY_SECONDS))
 
-export function doorShot(door:TourDoor,text:string):TourShot {
+function doorShot(door:TourDoor,...lines:string[]):TourShot {
   const pos=up(add(door.pos,door.inward,10),3.65)
-  return {pos,look:up(door.pos,3.7),fov:58,text}
+  return {pos,look:up(door.pos,3.7),fov:58,lines}
 }
-export function penguinShot(penguin:Vector3,cube:Vector3):TourShot {
+export function penguinShot(penguin:Vector3,cube:Vector3) {
   const mid=blend(penguin,cube,.5)
-  return {pos:point(mid.x+2.25,2.55,mid.z-4.5),look:point(mid.x,.85,mid.z),fov:62,text:TOUR_LINES[4]}
+  return {pos:point(mid.x+2.25,2.55,mid.z-4.5),look:point(mid.x,.85,mid.z),fov:62}
 }
 export function lobbyTourLayout(doors:{editor:TourDoor;community:TourDoor;levels:TourDoor},penguin:Vector3,cube:Vector3){
   const levels=doors.levels, centre=blend(doors.editor.pos,doors.community.pos,.5)
@@ -35,17 +34,18 @@ export function lobbyTourLayout(doors:{editor:TourDoor;community:TourDoor;levels
   const overviewEnd=point(centre.x+2.1,15.5,centre.z-9.1)
   const overviewLook=point(centre.x,3,centre.z+4)
   const shots:TourShot[]=[
-    {pos:greetingPos,look:up(juno,1.55),fov:50,text:TOUR_LINES[0]},
-    {pos:overviewStart,look:overviewLook,fov:78,text:TOUR_LINES[1]},
-    doorShot(doors.editor,TOUR_LINES[2]),
-    doorShot(doors.community,TOUR_LINES[3]),
-    penguinShot(penguin,cube),
-    doorShot(levels,TOUR_LINES[5])
+    {pos:greetingPos,look:up(juno,1.55),fov:50,lines:['intro.greet.1']},
+    {pos:overviewStart,look:overviewLook,fov:78,lines:['intro.greet.2']},
+    doorShot(doors.editor,'intro.greet.3','intro.greet.editorReward'),
+    doorShot(doors.community,'intro.greet.4'),
+    {...penguinShot(penguin,cube),lines:['intro.greet.5']},
+    doorShot(levels,'intro.greet.6')
   ]
+  const pages = shots.flatMap(({ lines }, shot) => lines.map(key => ({ key, shot })))
   // Eye-level push-in: only the camera moves, the real avatar is teleported
   // by the normal portal transition once the view is black.
   const entryStart=up(add(levels.pos,levels.inward,7.5),1.72)
   const entryEnd=up(add(levels.pos,levels.inward,-.65),1.72)
   const entryLook=up(add(levels.pos,levels.inward,-5),1.72)
-  return {shots,juno,overviewStart,overviewEnd,overviewLook,entryStart,entryEnd,entryLook}
+  return {shots,pages,juno,overviewStart,overviewEnd,overviewLook,entryStart,entryEnd,entryLook}
 }

@@ -206,6 +206,7 @@ export const ES: Record<string, string> = {
   'intro.greet.1': "¡Hola, lo lograste! Soy Juno. Bienvenido a nuestra base de expedición.",
   'intro.greet.2': "Descubrimos esta cueva helada en una expedición. Está llena de laberintos... y algunos secretos.",
   'intro.greet.3': "Por esta puerta puedes crear tus propios laberintos, probarlos y publicarlos para otros exploradores.",
+  'intro.greet.editorReward': "Y si publicas un nivel, tengo una sorpresa para ti.",
   'intro.greet.4': "Aquí encontrarás niveles creados por otros jugadores. ¡Búscalos, juégalos y vota por tus favoritos!",
   'intro.greet.5': "¿Y ese pingüino? Lo encontramos en una expedición, moviendo un cubo. Ten cuidado... no es muy amigable.",
   'intro.greet.6': "Pero todo eso lo veremos después. ¡Primero vamos a practicar! Te abriré la puerta de Niveles.",

@@ -217,6 +217,7 @@ export const EN: Record<string, string> = {
   'intro.greet.1': "Hey, you made it! I'm Juno. Welcome to our expedition base.",
   'intro.greet.2': "We found this frozen cave during an expedition. It's full of icy mazes... and a few secrets.",
   'intro.greet.3': "Through this door you can build your own mazes, test them, and publish them for other explorers.",
+  'intro.greet.editorReward': "And if you publish a level, I've got a surprise for you.",
   'intro.greet.4': "Here you'll find levels made by other players. Search, play, and vote for your favorites!",
   'intro.greet.5': "And that penguin? We found him moving a cube on an expedition. Careful... he's not very friendly.",
   'intro.greet.6': "But we'll explore all that later. First, let's practice! I'll open the Levels door.",

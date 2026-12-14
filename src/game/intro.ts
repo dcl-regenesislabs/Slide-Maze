@@ -108,7 +108,10 @@ export function nextLine() {
   talk.index++
   talk.lineAt = Date.now()
   if (talk.cinematic) showShot(talk.index)
-  else if(lobbyTour?.phase==='dialogue')showLobbyShot(talk.index)
+  else if (lobbyTour?.phase === 'dialogue') {
+    const page = lobbyTour.layout.pages[talk.index]
+    if (page && page.shot !== lobbyTour.shot) showLobbyShot(page.shot)
+  }
 }
 
 /** The player left level 1 mid-cinematic (menu, lobby, editor): stop it without counting it, so it plays again next time. */
@@ -225,7 +228,7 @@ function startLobbyTour(){
   session.codeOpen=false
   closeDialogue()
   freeze()
-  openTalk(layout.shots.map(s=>s.text),false)
+  openTalk(layout.pages.map(page => page.key),false)
   showLobbyShot(0)
 }
 
