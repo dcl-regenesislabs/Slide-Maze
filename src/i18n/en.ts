@@ -265,6 +265,8 @@ export const EN: Record<string, string> = {
   'community.pageError': "Could not load community levels. Try again.",
   'community.detailError': "Could not load this level. Try again.",
   'community.voteError': "Your vote was not saved. Try again.",
+  'community.rateLevel': "Rate this level",
+  'community.voting': "Saving your vote…",
   'community.randomError': "No random level is available right now.",
   'community.retry': "Retry",
 

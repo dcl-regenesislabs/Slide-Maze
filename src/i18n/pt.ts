@@ -253,6 +253,8 @@ export const PT: Record<string, string> = {
   'community.pageError': "Não foi possível carregar os níveis. Tente novamente.",
   'community.detailError': "Não foi possível carregar este nível. Tente novamente.",
   'community.voteError': "Seu voto não foi salvo. Tente novamente.",
+  'community.rateLevel': "Avalie este nível",
+  'community.voting': "Salvando seu voto…",
   'community.randomError': "Não há um nível aleatório disponível agora.",
   'community.retry': "Tentar novamente",
 

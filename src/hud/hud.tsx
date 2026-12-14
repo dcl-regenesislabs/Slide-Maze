@@ -16,8 +16,8 @@ import { fitLevelName, fitTextSize, statRowLayout } from './statLayout'
 import { LANGUAGE_FLAGS } from './uiTextureCatalog'
 import { WelcomePanel, openWelcome, welcome } from './welcome'
 import { DialoguePanel } from './dialogue'
-import { CommunitySelectorUI } from './communityPanel'
-import { returnToCommunity } from '../game/communitySelector'
+import { CommunityCompletionVote, CommunitySelectorUI } from './communityPanel'
+import { completedCommunity, returnToCommunity } from '../game/communitySelector'
 import { PushPrompt } from './pushPrompt'
 import { NpcDialog } from './npcDialog'
 import { coachWantsPush, talk } from '../game/intro'
@@ -512,12 +512,13 @@ const CodePanel = () => {
 
 const CompletePanel = () => {
   const width = S(640)
-  const height = S(300) + (session.levelIndex >= 0 && session.runScore > 0 ? S(48) : 0)
   const custom = session.levelIndex < 0
   const communityRun = session.communityLevelId !== null
+  const communityItem = completedCommunity()
   const best = custom ? null : progress[session.levelIndex]
   const newBest = !best || session.moves === best.bestMoves
   const scored = !custom && session.runScore > 0
+  const height = S(300) + (scored ? S(48) : 0) + (communityItem ? S(66) : 0)
   return (
     <UiEntity
       uiTransform={{
@@ -557,6 +558,7 @@ const CompletePanel = () => {
           />
         ) : null}
         {scored ? <UiEntity uiTransform={{ height: S(12), pointerFilter: 'none' }} /> : null}
+        {communityItem && <CommunityCompletionVote item={communityItem} />}
         {custom&&completedEditorTestRun()&&<PillButton id="complete-publish" label={t('editor.publish')} width={S(240)} height={S(46)} accent onClick={openPublishFromTest} margin={{bottom:S(10)}}/>}
         <UiEntity uiTransform={{ flexDirection: 'row', height: S(50), pointerFilter: 'none' }}>
           {communityRun ? (

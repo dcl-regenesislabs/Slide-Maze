@@ -26,7 +26,7 @@ export const community = {
   loadingDetail: false,
   voting: false,
   randomizing: false,
-  error: '' as '' | 'page' | 'detail' | 'vote' | 'random',
+  error: '' as '' | 'page' | 'detail' | 'random',
   detail: null as CommunityDetail | null
 }
 export const selectedCommunity = () => community.items[community.index] ?? null
@@ -38,9 +38,15 @@ let pendingPage: Request | null = null
 let pageSelection = { index: 0, direction: 0 }
 let pendingDetail: (Request & { mode: 'detail' | 'random'; expected: string; direction: number }) | null = null
 let pendingVote: (Request & { levelId: string }) | null = null
+let voteFailedFor: string | null = null
 let selectedLevel: Level | null = null
+let playedCommunity: CommunitySummary | null = null
 let camera: Entity | null = null
 let ownsLock = false
+
+export const completedCommunity = () =>
+  session.solved && session.communityLevelId === playedCommunity?.id ? playedCommunity : null
+export const communityVoteFailed = (id: string | undefined) => voteFailedFor === id
 
 function request(send: Request['send']): Request {
   return { id: ++sequence, at: Date.now(), sent: false, send }
@@ -74,7 +80,7 @@ function releaseCamera() {
 }
 function closeSelector() {
   session.communityOpen=false
-  pendingPage=pendingDetail=pendingVote=null
+  pendingPage=pendingDetail=null
   selectedLevel=null
   community.detail=null
   community.searchOpen=false
@@ -88,7 +94,8 @@ export function openCommunitySelector() {
   session.communityOpen=true
   session.menuOpen=false
   session.codeOpen=false
-  Object.assign(community,{items:[],index:0,total:0,offset:0,query:'',draft:'',searchOpen:false,loadingPage:false,loadingDetail:false,voting:false,randomizing:false,error:'',detail:null})
+  Object.assign(community,{items:[],index:0,total:0,offset:0,query:'',draft:'',searchOpen:false,loadingPage:false,loadingDetail:false,randomizing:false,error:'',detail:null})
+  voteFailedFor=null
   selectedLevel=null
   openPreviewStage()
   camera=engine.addEntity()
@@ -183,15 +190,17 @@ export function retryCommunity() {
   else community.error=''
 }
 
-function play(level: Level, id: string) {
+function play(level: Level, detail: CommunityDetail) {
   if(!session.communityOpen||portalTransition.active)return
+  playedCommunity = detail
+  voteFailedFor = null
   beginPortalTransition(async()=>{
     closeSelector()
-    await loadCommunityLevel(level,id)
+    await loadCommunityLevel(level,detail.id)
   })
 }
 export function jumpCommunity() {
-  if(canJumpCommunity()&&selectedLevel&&community.detail)play(selectedLevel,community.detail.id)
+  if(canJumpCommunity()&&selectedLevel&&community.detail)play(selectedLevel,community.detail)
 }
 export function randomCommunity() {
   if(!session.communityOpen||community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active)return
@@ -203,12 +212,16 @@ export function randomCommunity() {
   transmit(pendingDetail)
 }
 export function voteCommunity(vote: -1|1) {
-  const selected=selectedCommunity()
-  if(!selected||community.voting||community.loadingPage||community.loadingDetail||community.randomizing||community.searchOpen||portalTransition.active)return
-  const value:CommunityVote=selected.vote===vote?0:vote
+  if (pendingVote || portalTransition.active) return
+  const browsing = session.communityOpen
+  if (browsing && (community.loadingPage || community.loadingDetail || community.randomizing || community.searchOpen || !previewStatus.ready)) return
+  const target = browsing ? selectedCommunity() : completedCommunity()
+  if (!target) return
+  const value: CommunityVote = target.vote === vote ? 0 : vote
   community.voting=true
-  community.error=''
-  pendingVote={...request(id=>room.send('voteCommunity',{request:id,id:selected.id,vote:value})),levelId:selected.id}
+  voteFailedFor=null
+  if (browsing) community.error=''
+  pendingVote={...request(id=>room.send('voteCommunity',{request:id,id:target.id,vote:value})),levelId:target.id}
   transmit(pendingVote)
 }
 
@@ -281,7 +294,7 @@ export function setupCommunitySelector() {
     }catch{community.error=p.mode;setPreviewWaiting(false)}
   })
   room.onMessage('communityVote',data=>{
-    if(!session.communityOpen||pendingVote?.id!==data.request)return
+    if(pendingVote?.id!==data.request)return
     const target=pendingVote.levelId
     pendingVote=null
     community.voting=false
@@ -291,17 +304,24 @@ export function setupCommunitySelector() {
       if(detail.id!==target)throw Error('Wrong vote')
       replaceSummary(detail)
       if(community.detail?.id===detail.id)community.detail=detail
-    }catch{community.error='vote'}
+      if(playedCommunity?.id===detail.id)playedCommunity=detail
+    }catch{voteFailedFor=target}
   })
   engine.addSystem(()=>{
+    // Let votes finish even if the player replays, jumps into a level, or returns to the catalog.
+    transmit(pendingVote)
+    if (pendingVote && expire(pendingVote)) {
+      voteFailedFor=pendingVote.levelId
+      pendingVote=null
+      community.voting=false
+    }
     if(!session.communityOpen)return
     freeze()
-    transmit(pendingPage);transmit(pendingDetail);transmit(pendingVote)
+    transmit(pendingPage);transmit(pendingDetail)
     if(expire(pendingPage)){pendingPage=null;community.loadingPage=false;community.error='page';setPreviewWaiting(false)}
     if(expire(pendingDetail)){
       const mode=pendingDetail!.mode
       pendingDetail=null;community.loadingDetail=false;community.randomizing=false;community.error=mode;setPreviewWaiting(false)
     }
-    if(expire(pendingVote)){pendingVote=null;community.voting=false;community.error='vote'}
   },5,'sm-community-selector')
 }
