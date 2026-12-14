@@ -300,5 +300,10 @@ export const PT: Record<string, string> = {
   'npc.bram.1.1': 'Meu nome é Bram. Pedreiro. Trabalho honesto.',
   'npc.bram.1.2': 'Quem construiu estes salões entendia de pedra. Olha essas juntas. Nenhuma fresta.',
   'npc.bram.1.3': 'Se um dia quiser uma sala só sua, venha me procurar. Eu mostro como se constrói.',
-  'npc.bram.2.1': 'Pedra boa não precisa de conversa. Cuidado com as beiradas, amigo.'
+  'npc.bram.2.1': 'Pedra boa não precisa de conversa. Cuidado com as beiradas, amigo.',
+
+  // ---- wearable rewards (src/game/wearableRewards.ts)
+  'reward.title': "WEARABLE A CAMINHO!",
+  'reward.body': "Ele vai aparecer na sua mochila em alguns minutos.",
+  'reward.ok': "Demais!"
 }

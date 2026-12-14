@@ -1,5 +1,6 @@
 import { publishVerifiedCommunityLevel } from './community'
 import { allow } from './rateLimit'
+import { grantWearable } from './rewards'
 import { levelBudget } from '../shared/levelBudget'
 import { parseLevel } from '../game/grid'
 import { decodeLevelCode, encodeLevelCode } from '../game/levelCode'
@@ -35,6 +36,7 @@ export function setupPublicationServer() {
       const result=await publishVerifiedCommunityLevel(record)
       if(result!=='published'){reply(false,'','',result);return}
       reply(true,id,name)
+      await grantWearable(context.from,'jacket') // publishing a level earns the jacket
     }catch(e){
       console.log('[SERVER] Publish failed:',String(e))
       reply(false,'','','storage')

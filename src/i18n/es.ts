@@ -300,5 +300,10 @@ export const ES: Record<string, string> = {
   'npc.bram.1.1': 'Me llamo Bram. Cantero. Trabajo honesto.',
   'npc.bram.1.2': 'Quien construyó estas salas sabía de piedra. Mira esas juntas. Ni una grieta.',
   'npc.bram.1.3': 'Si alguna vez quieres una sala propia, ven a buscarme. Te mostraré cómo se construye.',
-  'npc.bram.2.1': 'La buena piedra no necesita palabras. Cuidado con los bordes, amigo.'
+  'npc.bram.2.1': 'La buena piedra no necesita palabras. Cuidado con los bordes, amigo.',
+
+  // ---- wearable rewards (src/game/wearableRewards.ts)
+  'reward.title': "¡WEARABLE EN CAMINO!",
+  'reward.body': "Va a aparecer en tu mochila en unos minutos.",
+  'reward.ok': "¡Genial!"
 }

@@ -21,6 +21,9 @@ export const Messages = {
   requestCommunityLevel: Schemas.Map({ request: Schemas.Int, id: Schemas.String }),
   requestRandomCommunity: Schemas.Map({ request: Schemas.Int, exclude: Schemas.String }),
   voteCommunity: Schemas.Map({ request: Schemas.Int, id: Schemas.String, vote: Schemas.Int }),
+  // the client tried to claim a wearable reward from its dispenser (src/shared/rewards.ts); detail: the error when it failed
+  wearableClaimed: Schemas.Map({ id: Schemas.String, ok: Schemas.Boolean, detail: Schemas.String }),
+  debugGrantWearable: Schemas.Map({ id: Schemas.String }), // DEBUG_REWARDS only (keys 1 / 2): earn this reward again now
   // server -> client (each message must stay well under 13 KB, so the list carries names only and codes come one by one)
   levelList: Schemas.Map({ json: Schemas.String }),
   levelData: Schemas.Map({ id: Schemas.String, name: Schemas.String, code: Schemas.String }),
@@ -33,7 +36,8 @@ export const Messages = {
   tutorialState: Schemas.Map({ seen: Schemas.Boolean, lang: Schemas.Int }),
   communityPage: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
   communityLevel: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
-  communityVote: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String })
+  communityVote: Schemas.Map({ request: Schemas.Int, ok: Schemas.Boolean, json: Schemas.String }),
+  claimWearable: Schemas.Map({ id: Schemas.String }) // the player earned this reward and it is not delivered yet: claim it
 }
 
 export const room = registerMessages(Messages)

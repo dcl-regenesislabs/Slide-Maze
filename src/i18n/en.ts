@@ -314,5 +314,10 @@ export const EN: Record<string, string> = {
   'npc.bram.1.1': "Name's Bram. Mason. Honest work.",
   'npc.bram.1.2': 'Whoever built these halls knew their stone. Look at those joints. Not a gap in them.',
   'npc.bram.1.3': "If you ever want a room of your own, come and find me. I'll show you how it's built.",
-  'npc.bram.2.1': 'Good stone does not need talking about. Mind the edges, friend.'
+  'npc.bram.2.1': 'Good stone does not need talking about. Mind the edges, friend.',
+
+  // ---- wearable rewards (src/game/wearableRewards.ts)
+  'reward.title': "WEARABLE ON ITS WAY!",
+  'reward.body': "It will show up in your backpack in a few minutes.",
+  'reward.ok': "Awesome!"
 }
