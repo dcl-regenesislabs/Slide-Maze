@@ -9,6 +9,7 @@ import { getExplorerInformation } from '~system/Runtime'
 const MOBILE_AGENT_RE = /mobile|android|iphone|ipad|ios/
 
 let detected = false
+let desktopUnity = false
 let forced: boolean | null = null // lets a desktop Explorer show the phone layout while testing
 let resolution: Promise<void> | undefined
 
@@ -18,6 +19,7 @@ export function resolvePlatform() {
     .then((info) => {
       const platform = (info.platform ?? '').toLowerCase()
       const agent = (info.agent ?? '').toLowerCase()
+      desktopUnity = platform === 'desktop' && agent === 'unity-explorer'
       detected = platform === 'mobile' || MOBILE_AGENT_RE.test(agent)
       console.log('[HUD] platform', platform || '?', 'agent', agent || '?', 'mobile', detected)
     })
@@ -26,6 +28,7 @@ export function resolvePlatform() {
 }
 
 export const mobile = (): boolean => (forced === null ? detected : forced)
+export const isUnityDesktop = (): boolean => desktopUnity
 
 /** Debug: force the phone layout on desktop (call from index.ts while designing). null = auto. */
 export function forceMobile(v: boolean | null) {
