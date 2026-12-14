@@ -10,6 +10,7 @@ import { starsFor } from '../game/score'
 import { EditorUI, editorAvailable, openPublishFromTest } from './editorPanel'
 import { Color4 } from '@dcl/sdk/math'
 import { Card, FS, INK, OutlineLabel, PAL, PillButton, S, btnState, hover, isHovered, popFactor, popPress, press } from './theme'
+import { RewardPanel } from './rewardPanel'
 import { BTN, Digits, FramedSprite, Img, NineBg, REV, Sparkles, TILE, faceOf, fitDigitHeight, sizeOf } from './sprites'
 import { fitLevelName, fitTextSize, statRowLayout } from './statLayout'
 import { LANGUAGE_FLAGS } from './uiTextureCatalog'
@@ -874,6 +875,8 @@ export const Hud = () => {
       {welcome.open && !session.menuOpen && !soundPanel.open && !languagePanel.open && <WelcomePanel />}
       <NpcDialog visible={talking} />
       {!welcome.open && !session.menuOpen && !soundPanel.open && !languagePanel.open && !completeOpen && <DialoguePanel />}
+      {/* last, so a wearable confirmed during a level (e.g. the 5th one finished) sits over the Level Complete panel */}
+      <RewardPanel />
     </UiEntity>
   )
 }

@@ -9,6 +9,8 @@ import { decodeLevelCode } from '../game/levelCode'
 import { LEVELS } from '../game/levels'
 import { levelPar, levelScore } from '../game/score'
 import { setupPublicationServer } from './publication'
+import { grantWearable, requestPendingClaims, setupRewardsServer } from './rewards'
+import { HAT_LEVELS } from '../shared/rewards'
 import { levelBudget } from '../shared/levelBudget'
 import { cleanName, shortAddress } from '../shared/names'
 import { LEADERBOARD_SENT, LEADERBOARD_SIZE, MAX_LEVEL_SIZE, MAX_NAME_LENGTH, MAX_SAVED_LEVELS, room } from '../shared/messages'
@@ -68,6 +70,10 @@ function withScores(progress: Progress): Progress {
   }
   return progress
 }
+
+/** Finishing HAT_LEVELS different main levels earns the hat (also for players who got there before rewards existed). */
+const checkHat = (address: string, progress: Progress) =>
+  Object.keys(progress).length >= HAT_LEVELS ? grantWearable(address, 'hat') : Promise.resolve()
 
 const totalScore = (progress: Progress) => Object.values(progress).reduce((sum, p) => sum + (p.s ?? 0), 0)
 
@@ -153,6 +159,7 @@ export function initServer() {
   console.log('[SERVER] Slide Maze server up')
   setupPublicationServer()
   setupCommunityServer()
+  setupRewardsServer()
 
   // Sent once when a player connects: their progress, and their place on the board (which also brings players who
   // finished levels before scoring existed onto it).
@@ -170,6 +177,9 @@ export function initServer() {
     )
     const total = totalScore(progress)
     sendBoard(address, total > 0 ? await updateBoard(address, data.name, total) : await loadBoard())
+    // granting asks for every pending claim; otherwise just ask for what is still pending from earlier sessions
+    if (Object.keys(progress).length >= HAT_LEVELS) await checkHat(address, progress)
+    else await requestPendingClaims(address)
   })
 
   // Periodic refresh. It also carries the name, so a board entry made before the profile loaded gets its real name.
@@ -205,6 +215,7 @@ export function initServer() {
     }
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
+    await checkHat(address, progress)
   })
 
   room.onMessage('tutorialSeen', async (_data, context) => {

@@ -5,6 +5,7 @@ import type { Lang } from '../i18n'
 import { SPRITE_SIZE } from './spriteSizes'
 import { SPRITE_SIZE_I18N } from './spriteSizesI18n'
 import { REV, localizedSpritePath } from './spritePaths'
+import { REWARD_THUMBS } from '../shared/rewards'
 
 export const LANGUAGE_FLAGS:Record<Lang,{file:string;aspect:number}>={
   en:{file:'assets/images/flags/flag-en.png',aspect:512/342},
@@ -18,7 +19,8 @@ const localizedFiles=Object.keys(SPRITE_SIZE_I18N).filter(isRuntimeSprite)
 
 export const EXTERNAL_UI_TEXTURES=[
   ...NPC_PROFILES.flatMap(npc=>npc.portrait?[npc.portrait]:[]),
-  ...Object.values(LANGUAGE_FLAGS).map(flag=>flag.file)
+  ...Object.values(LANGUAGE_FLAGS).map(flag=>flag.file),
+  ...REWARD_THUMBS
 ]
 const unique=(paths:string[])=>[...new Set(paths)]
 

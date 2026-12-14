@@ -21,6 +21,7 @@ import { setupCameraShake } from './game/cameraShake'
 import { setupIntro } from './game/intro'
 import { setupLoadingOverlay } from './hud/loadingOverlay'
 import { setupNpcs } from './game/npcs'
+import { setupWearableRewards } from './game/wearableRewards'
 
 export async function main() {
   if (isServer()) {
@@ -43,7 +44,10 @@ export async function main() {
   setupCameraShake()
   setupSoloArea()
   setupEditor()
-  if (!offlineDebug()) setupLevelStore()
+  if (!offlineDebug()) {
+    setupLevelStore()
+    setupWearableRewards()
+  }
   if(tutorialDebug())console.log('[DEBUG] Offline tutorial: first visit forced, no server sync.')
   setupHud()
   setupPortalOverlay()
