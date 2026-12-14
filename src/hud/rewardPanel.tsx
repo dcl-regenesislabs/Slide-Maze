@@ -1,5 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
-import { Card, FS, OutlineLabel, PAL, PillButton, S } from './theme'
+import { Card, OutlineLabel, PAL, PillButton, S as hudScale } from './theme'
+import { mobile } from './platform'
 import { Sparkles } from './sprites'
 import { t } from '../i18n'
 import { rewardById, rewardThumb } from '../shared/rewards'
@@ -23,6 +24,8 @@ const closePopup = () => {
 export const RewardPanel = () => {
   const r = rewardById(popup.id)
   if (!r) return null
+  // The default phone scale makes this card 750px tall on a 720px canvas.
+  const S = mobile() ? (n: number) => Math.round(n * 1.1) : hudScale
   const width = S(460)
   const height = S(500)
   const plate = S(210)
@@ -38,7 +41,7 @@ export const RewardPanel = () => {
       }}
     >
       <Card width="100%" height="100%" pad={S(22)} block>
-        <OutlineLabel value={t('reward.title')} fontSize={FS(30)} color={PAL.amber} width="100%" height={S(44)} />
+        <OutlineLabel value={t('reward.title')} fontSize={S(30)} color={PAL.amber} width="100%" height={S(44)} />
         <UiEntity
           uiTransform={{
             width: plate,
@@ -58,16 +61,17 @@ export const RewardPanel = () => {
             uiBackground={{ textureMode: 'stretch', texture: { src: rewardThumb(r.id) } }}
           />
         </UiEntity>
-        <OutlineLabel value={r.name} fontSize={FS(24)} width="100%" height={S(36)} />
+        <OutlineLabel value={r.name} fontSize={S(24)} width="100%" height={S(36)} />
         <Label
           value={t('reward.body')}
-          fontSize={FS(18)}
+          fontSize={S(18)}
+          textWrap="wrap"
           font="sans-serif"
           color={PAL.dim}
           textAlign="middle-center"
           uiTransform={{ width: '100%', height: S(52), margin: { bottom: S(12) } }}
         />
-        <PillButton id="reward-ok" label={t('reward.ok')} width={S(180)} height={S(48)} accent onClick={closePopup} />
+        <PillButton id="reward-ok" label={t('reward.ok')} width={S(180)} height={S(48)} fontSize={S(20)} accent onClick={closePopup} />
       </Card>
       <Sparkles width={width} size={S(30)} />
     </UiEntity>
