@@ -3,6 +3,7 @@
 // Every code is decoded and parsed here before it is stored, so storage only ever holds valid levels.
 
 import { setupCommunityServer } from './community'
+import { trackServerEvent } from '../analytics/analytics'
 import { Storage } from '@dcl/sdk/server'
 import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
@@ -165,6 +166,7 @@ export function initServer() {
   room.onMessage('requestProgress', async (data, context) => {
     if (!context) return
     const address = context.from
+    trackServerEvent(address, 'session started')
     const progress = withScores(await loadProgress(address))
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     const rawLang = await Storage.player.get<string>(address, LANG_KEY)
@@ -214,6 +216,7 @@ export function initServer() {
     }
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
+    trackServerEvent(address, 'level completed', { level: i, moves: data.moves, timeMs: data.timeMs, score, isNewLevel: !old })
     // only the run that completes a NEW level can cross the threshold; grantWearable ignores repeats
     if (!old && hasHatLevels(progress)) await grantWearable(address, 'hat')
   })
