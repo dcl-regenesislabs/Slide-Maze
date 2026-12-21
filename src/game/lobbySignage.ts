@@ -1,10 +1,10 @@
-// The lobby's painted signs all keep their Creator Hub entities, meshes and poses.
+// The lobby's painted signs keep their Creator Hub entities and meshes.
 // Keep the original GLB mounted for its entire lifetime. Only the paint changes with language:
 // replacing GltfContainer.src during startup caused Bevy to lose the three localized meshes.
-import { engine, Entity, GltfContainer, GltfContainerLoadingState, GltfNodeModifiers, Material } from '@dcl/sdk/ecs'
+import { engine, Entity, GltfContainer, GltfContainerLoadingState, GltfNodeModifiers, Material, Transform } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { lobbyCutout } from './lobbyCutout'
-import { mobile, resolvePlatform } from '../hud/platform'
+import { isUnityDesktop, mobile, resolvePlatform } from '../hud/platform'
 import { onLanguageChanged, uiLang } from '../i18n'
 
 const MODELS = ['Leaderboard', 'LevelsPanel', 'EditorPanel', 'CommunityPanel'] as const
@@ -14,12 +14,22 @@ export function setupLobbySignage() {
   const signs = new Map<(typeof MODELS)[number], Entity>()
   const reported = new Map<Entity, number>()
   const applied = new Map<Entity, string>()
+  let platformReady = false
   const apply = () => {
     const lang = uiLang()
     for (const [model, entity] of signs) {
       if (!GltfContainer.has(entity)) continue
       const variant = model === 'EditorPanel' ? 'en' : model === 'Leaderboard' && lang !== 'en' ? 'ranking' : lang
       if (applied.get(entity) === variant) continue
+      if (model === 'Leaderboard') {
+        if (!platformReady || !Transform.has(entity)) continue
+        // Both faces share the same title. Unity desktop mirrors both materials,
+        // Bevy only the localized override. lobbyBoard cancels the signed scale for its rows.
+        const mirror = !mobile() && (isUnityDesktop() || variant === 'ranking')
+        const x = Transform.get(entity).scale.x
+        const target = Math.abs(x) * (mirror ? -1 : 1)
+        if (x !== target) Transform.getMutable(entity).scale.x = target
+      }
       applied.set(entity, variant)
       if (variant === 'en') {
         // English is baked into the original model, including Editor in every language.
@@ -40,8 +50,8 @@ export function setupLobbySignage() {
   }
   onLanguageChanged(apply)
   void resolvePlatform().then(() => {
-    if (!mobile()) return
-    applied.clear()
+    platformReady = true
+    if (mobile()) applied.clear()
     apply()
   })
   // The composite can become available after main(). Bind its signs once.
@@ -51,6 +61,7 @@ export function setupLobbySignage() {
       if (signs.has(model)) continue
       const entity = engine.getEntityOrNullByName(model + '.glb')
       if (entity === null || !GltfContainer.has(entity)) continue
+      if (model === 'Leaderboard' && !Transform.has(entity)) continue
       signs.set(model, entity)
       found = true
     }
