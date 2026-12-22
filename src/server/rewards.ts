@@ -2,6 +2,7 @@
 // dispenser and reports back, and only then is the grant marked delivered. Anything undelivered is asked for again the
 // next time the player connects, so a failed claim (no wallet yet, dispenser out of stock...) is retried.
 
+import { trackServerEvent } from '../analytics/analytics'
 import { Storage } from '@dcl/sdk/server'
 import { room } from '../shared/messages'
 import { RewardId, rewardById, rewardReady, WEARABLE_REWARDS } from '../shared/rewards'
@@ -37,7 +38,9 @@ async function load(address: string): Promise<Grants> {
 }
 
 const save = async (address: string, g: Grants) => {
-  if (!(await Storage.player.set(address, KEY, JSON.stringify(g)))) console.log(`[SERVER] could not save wearable grants for ${address}`)
+  const saved = await Storage.player.set(address, KEY, JSON.stringify(g))
+  if (!saved) console.log(`[SERVER] could not save wearable grants for ${address}`)
+  return saved
 }
 
 const askOne = (address: string, id: RewardId) => {
@@ -58,7 +61,8 @@ export const grantWearable = (address: string, id: RewardId, ask = true) =>
   withGrants(address, async (g) => {
     if (g[id]) return
     g[id] = { at: Date.now(), delivered: false }
-    await save(address, g)
+    const saved = await save(address, g)
+    if (saved && ask) trackServerEvent(address, 'feature unlocked', { feature: id })
     console.log(`[SERVER] ${address} earned the ${id} wearable`)
     if (ask) askOne(address, id)
   })

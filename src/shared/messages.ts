@@ -15,6 +15,7 @@ export const Messages = {
   requestProgress: Schemas.Map({ name: Schemas.String }), // name: shown on the leaderboard
   reportComplete: Schemas.Map({ level: Schemas.Int, moves: Schemas.Int, timeMs: Schemas.Int, name: Schemas.String }),
   requestLeaderboard: Schemas.Map({ name: Schemas.String }), // name: repairs a board entry made before the profile loaded
+  tutorialStep: Schemas.Map({ index: Schemas.Int }),
   tutorialSeen: Schemas.Map({ v: Schemas.Int }), // the player closed the How to play panel: do not show it on arrival again
   setLanguage: Schemas.Map({ v: Schemas.Int }), // desktop language picker: 0 English, 1 Spanish, 2 Portuguese (src/i18n LANGS)
   requestCommunityPage: Schemas.Map({ request: Schemas.Int, query: Schemas.String, offset: Schemas.Int }),

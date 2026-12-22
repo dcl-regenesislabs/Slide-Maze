@@ -4,7 +4,7 @@
 
 import { setupCommunityServer } from './community'
 import { engine, PlayerIdentityData } from '@dcl/sdk/ecs'
-import { endDisconnectedSessions, startSession, trackServerEvent } from '../analytics/analytics'
+import { endDisconnectedSessions, startSession, trackServerEvent, tutorialEvent } from '../analytics/analytics'
 import { Storage } from '@dcl/sdk/server'
 import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
@@ -179,14 +179,17 @@ export function initServer() {
   room.onMessage('requestProgress', async (data, context) => {
     if (!context) return
     const address = context.from
-    startSession(address)
+    const started = Date.now()
     const progress = withScores(await loadProgress(address))
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     const rawLang = await Storage.player.get<string>(address, LANG_KEY)
     const savedLang = rawLang === null || rawLang === undefined || rawLang === '' ? -1 : Number(rawLang) // never picked: -1
+    const seen = !!(await Storage.player.get<string>(address, TUTORIAL_KEY))
+    const next = LEVELS.findIndex((_, i) => !progress[String(i)])
+    startSession(address, next < 0 ? LEVELS.length : next + 1, seen, started)
     room.send(
       'tutorialState',
-      { seen: !!(await Storage.player.get<string>(address, TUTORIAL_KEY)), lang: Number.isInteger(savedLang) && savedLang >= 0 && savedLang < LANG_COUNT ? savedLang : -1 },
+      { seen, lang: Number.isInteger(savedLang) && savedLang >= 0 && savedLang < LANG_COUNT ? savedLang : -1 },
       { to: [address] }
     )
     const total = totalScore(progress)
@@ -224,18 +227,26 @@ export function initServer() {
       t: old ? Math.min(old.t, data.timeMs) : data.timeMs,
       s: Math.max(old?.s ?? 0, score)
     }
+    const level = i + 1
     if (!(await Storage.player.set(address, PROGRESS_KEY, JSON.stringify(progress)))) {
       console.log(`[SERVER] could not save progress for ${address}`)
+    } else if (!old && [1, 5, 10, 15, 20, LEVELS.length].includes(level)) {
+      trackServerEvent(address, 'level reached', { level })
     }
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
-    trackServerEvent(address, 'level completed', { level: i, moves: data.moves, timeMs: data.timeMs, score, isNewLevel: !old })
+    trackServerEvent(address, 'level completed', { level, moves: data.moves, timeMs: data.timeMs, score, isNewLevel: !old })
     sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
     // only the run that completes a NEW level can cross the threshold; grantWearable ignores repeats
     if (!old && hasHatLevels(progress)) await grantWearable(address, 'hat')
   })
 
+  room.onMessage('tutorialStep', (data, context) => {
+    if (context) tutorialEvent(context.from, data.index)
+  })
+
   room.onMessage('tutorialSeen', async (_data, context) => {
     if (!context) return
+    tutorialEvent(context.from)
     if (!(await Storage.player.set(context.from, TUTORIAL_KEY, '1'))) console.log(`[SERVER] could not save the tutorial flag for ${context.from}`)
   })
 
