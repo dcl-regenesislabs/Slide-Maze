@@ -3,7 +3,8 @@
 // Every code is decoded and parsed here before it is stored, so storage only ever holds valid levels.
 
 import { setupCommunityServer } from './community'
-import { trackServerEvent } from '../analytics/analytics'
+import { engine, PlayerIdentityData } from '@dcl/sdk/ecs'
+import { endDisconnectedSessions, startSession, trackServerEvent } from '../analytics/analytics'
 import { Storage } from '@dcl/sdk/server'
 import { Level, parseLevel } from '../game/grid'
 import { decodeLevelCode } from '../game/levelCode'
@@ -156,6 +157,18 @@ function reply(address: string, ok: boolean, message: string, id = '', reason = 
 }
 
 export function initServer() {
+  let elapsed = 0
+  engine.addSystem((dt) => {
+    elapsed += dt
+    if (elapsed < 5) return
+    elapsed = 0
+    const connected = new Set<string>()
+    for (const [, identity] of engine.getEntitiesWith(PlayerIdentityData)) {
+      connected.add(identity.address.toLowerCase())
+    }
+    endDisconnectedSessions(connected)
+  }, 3, 'sm-session-cleanup')
+
   console.log('[SERVER] Slide Maze server up')
   setupPublicationServer()
   setupCommunityServer()
@@ -166,7 +179,7 @@ export function initServer() {
   room.onMessage('requestProgress', async (data, context) => {
     if (!context) return
     const address = context.from
-    trackServerEvent(address, 'session started')
+    startSession(address)
     const progress = withScores(await loadProgress(address))
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     const rawLang = await Storage.player.get<string>(address, LANG_KEY)
@@ -215,8 +228,8 @@ export function initServer() {
       console.log(`[SERVER] could not save progress for ${address}`)
     }
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
-    sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
     trackServerEvent(address, 'level completed', { level: i, moves: data.moves, timeMs: data.timeMs, score, isNewLevel: !old })
+    sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
     // only the run that completes a NEW level can cross the threshold; grantWearable ignores repeats
     if (!old && hasHatLevels(progress)) await grantWearable(address, 'hat')
   })

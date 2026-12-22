@@ -1,29 +1,40 @@
-// Single choke point for PostHog tracking, mirroring the pattern used in cozy-farm / dead-surge / towerOfMadness.
-//
-// TODO before merging: replace POSTHOG_KEY with the real ingest key for the "Slide Maze" PostHog project
-// (create the project in PostHog first, then copy its `phc_...` token here). Until that's done this module
-// is inert: ENABLED stays false and every call is a no-op, so it's safe to merge/deploy with the placeholder.
+// Public capture token for Slide Maze (PostHog EU project 412919).
+const POSTHOG_KEY = 'phc_xhdpDNVSaz6jhvqCLPbW72xALYd5At6Q6aVdEqmZKpuD'
+const sessions = new Map<string, number>()
 
-const POSTHOG_KEY = 'phc_REPLACE_ME_WITH_SLIDE_MAZE_PROJECT_KEY'
-const POSTHOG_HOST = 'eu.i.posthog.com'
-const GAME_ID = 'slidemaze'
-const ENABLED = !POSTHOG_KEY.includes('REPLACE_ME')
+export function startSession(wallet: string): void {
+  const address = wallet.toLowerCase()
+  if (!address || sessions.has(address)) return
+  sessions.set(address, Date.now())
+  trackServerEvent(address, 'session started')
+}
 
-/**
- * Server-side tracking: takes an explicit wallet address, safe to call from server.ts.
- * Fire-and-forget — never throws, never blocks a message handler.
- */
+export function endDisconnectedSessions(connected: Set<string>): void {
+  const now = Date.now()
+  for (const [address, started] of sessions) {
+    // Allow identity replication to catch up with the first progress request.
+    if (connected.has(address) || now - started < 5000) continue
+    sessions.delete(address)
+    trackServerEvent(address, 'session ended', {
+      duration_seconds: Math.min(Math.round((now - started) / 1000), 14400),
+      source: 'server'
+    })
+  }
+}
+
 export function trackServerEvent(wallet: string, name: string, properties: Record<string, unknown> = {}): void {
-  if (!ENABLED || !wallet) return
-  fetch(`https://${POSTHOG_HOST}/i/v0/e/`, {
+  if (!wallet) return
+  fetch('https://eu.i.posthog.com/i/v0/e/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       api_key: POSTHOG_KEY,
       event: name,
-      distinct_id: wallet,
+      distinct_id: wallet.toLowerCase(),
       timestamp: new Date().toISOString(),
-      properties: { game: GAME_ID, ...properties }
+      properties: { ...properties, game: 'slidemaze' }
     })
-  }).catch(() => {})
+  }).then(response => {
+    if (!response.ok) console.log('[PostHog] Capture failed', response.status)
+  }).catch(() => console.log('[PostHog] Capture unavailable'))
 }
