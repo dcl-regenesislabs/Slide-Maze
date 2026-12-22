@@ -17,6 +17,8 @@
 import { engine, Entity, InputAction, InputModifier, inputSystem, MainCamera, PointerEventType, Transform, VirtualCamera } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { isStateSyncronized } from '@dcl/sdk/network'
+import { tutorialSteps } from '../shared/tutorialSteps'
+import { room } from '../shared/messages'
 import { markTutorialSeen, tutorial } from './levelStore'
 import { beginPortalTransition, portalTransition } from './portalTransition'
 import { editor, session } from './session'
@@ -199,7 +201,12 @@ function showLobbyShot(index:number){
 
 /** All shots are inside the lobby. If an authored door is missing, retain
  * a reasonable camera/fallback and still enter Level 1 rather than hang. */
+function reportStep(step: typeof tutorialSteps[number]) {
+  if (tutorial.known && !tutorial.seen && !tutorialDebug()) room.send('tutorialStep', { index: tutorialSteps.indexOf(step) })
+}
+
 function startLobbyTour(){
+  reportStep('lobby')
   const actualLevels=levelsDoorFrame()
   const levels=actualLevels??{pos:Vector3.create(64,0,25.5),inward:Vector3.create(0,0,-1)}
   const doors={
@@ -363,6 +370,7 @@ function startCinematic(): boolean {
   const built = buildShots()
   const cam = Transform.getOrNull(engine.CameraEntity)
   if (built === null || cam === null) return false
+  reportStep('cinematic')
   shots = built
   cams = shots.map((s, i) => {
     const e = engine.addEntity()
@@ -446,6 +454,7 @@ let panPhase: 'none' | 'up' | 'back' = 'none'
 let panBackAt = 0
 
 function startCoach() {
+  reportStep('push1')
   coachStep = 'push1'
   coachAge = 0
   coachMoves = session.moves
@@ -465,6 +474,7 @@ function endCoach(seen: boolean) {
 
 function setCoach(step: CoachStep) {
   if (coachStep === step) return
+  if (step !== 'off') reportStep(step)
   coachStep = step
   coachAge = 0
   // "Very good" and the top-down pan hold the avatar still (see coachSystem); every other step hands it back
