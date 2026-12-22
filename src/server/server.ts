@@ -179,14 +179,13 @@ export function initServer() {
   room.onMessage('requestProgress', async (data, context) => {
     if (!context) return
     const address = context.from
-    const started = Date.now()
     const progress = withScores(await loadProgress(address))
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
     const rawLang = await Storage.player.get<string>(address, LANG_KEY)
     const savedLang = rawLang === null || rawLang === undefined || rawLang === '' ? -1 : Number(rawLang) // never picked: -1
     const seen = !!(await Storage.player.get<string>(address, TUTORIAL_KEY))
     const next = LEVELS.findIndex((_, i) => !progress[String(i)])
-    startSession(address, next < 0 ? LEVELS.length : next + 1, seen, started)
+    startSession(address, next < 0 ? LEVELS.length : next + 1, seen)
     room.send(
       'tutorialState',
       { seen, lang: Number.isInteger(savedLang) && savedLang >= 0 && savedLang < LANG_COUNT ? savedLang : -1 },
@@ -234,7 +233,9 @@ export function initServer() {
       trackServerEvent(address, 'level reached', { level })
     }
     room.send('progressData', { json: JSON.stringify(progress) }, { to: [address] })
-    trackServerEvent(address, 'level completed', { level, moves: data.moves, timeMs: data.timeMs, score, isNewLevel: !old })
+    trackServerEvent(address, 'level completed', {
+      level, moves: data.moves, timeMs: data.timeMs, score, isNewLevel: !old, metrics_source: 'client_reported'
+    })
     sendBoard(address, await updateBoard(address, data.name, totalScore(progress)))
     // only the run that completes a NEW level can cross the threshold; grantWearable ignores repeats
     if (!old && hasHatLevels(progress)) await grantWearable(address, 'hat')

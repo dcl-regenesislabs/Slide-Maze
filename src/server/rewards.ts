@@ -38,9 +38,7 @@ async function load(address: string): Promise<Grants> {
 }
 
 const save = async (address: string, g: Grants) => {
-  const saved = await Storage.player.set(address, KEY, JSON.stringify(g))
-  if (!saved) console.log(`[SERVER] could not save wearable grants for ${address}`)
-  return saved
+  if (!(await Storage.player.set(address, KEY, JSON.stringify(g)))) console.log(`[SERVER] could not save wearable grants for ${address}`)
 }
 
 const askOne = (address: string, id: RewardId) => {
@@ -61,8 +59,9 @@ export const grantWearable = (address: string, id: RewardId, ask = true) =>
   withGrants(address, async (g) => {
     if (g[id]) return
     g[id] = { at: Date.now(), delivered: false }
-    const saved = await save(address, g)
-    if (saved && ask) trackServerEvent(address, 'feature unlocked', { feature: id })
+    // Record the unlock when earned, independently of persistence and claim delivery.
+    if (ask) trackServerEvent(address, 'feature unlocked', { feature: id })
+    await save(address, g)
     console.log(`[SERVER] ${address} earned the ${id} wearable`)
     if (ask) askOne(address, id)
   })

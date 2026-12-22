@@ -13,16 +13,16 @@ let now = 100000
 let setting = ''
 const events = []
 const visited = new Map()
-function server(baseUrl, isPreview = false) {
+function server(baseUrl, isPreview = false, overrides = {}) {
   const imports = {
     '~system/Runtime': { getRealm: async () => ({ realmInfo: { baseUrl, isPreview } }) },
     '@dcl/sdk/server': {
       EnvVar: { get: async () => setting },
-      Storage: { player: { get: async id => visited.get(id), set: async (id, key, value) => visited.set(id, value) } }
+      Storage: { player: { get: async id => visited.get(id) ?? null, set: async (id, key, value) => visited.set(id, value), ...overrides.storage } }
     },
     '~system/SignedFetch': { signedFetch: async ({ init }) => {
       events.push(JSON.parse(init.body))
-      return { ok: true }
+      return overrides.send ? overrides.send() : { ok: true }
     } }
   }
   const module = { exports: {} }
@@ -33,21 +33,29 @@ function server(baseUrl, isPreview = false) {
 }
 
 for (const api of [server('localhost', true), server('https://worlds.decentraland.zone')]) {
-  api.startSession('0xABC', 1, false, now)
+  api.startSession('0xABC', 1, false)
 }
 await flush()
 assert.equal(events.length, 0)
 assert.equal(visited.size, 0)
 
 const api = server('https://worlds.decentraland.org')
-const start = () => api.startSession('0xABC', 1, false, now)
+const start = () => api.startSession('0xABC', 1, false)
 start()
 start()
 await flush()
 assert.equal(events.length, 1)
 assert.equal(events[0].properties.is_new_user, true)
-now += 12000
+now += 5000
+api.endDisconnectedSessions(new Set())
+await flush()
+assert.equal(events.length, 1)
+now += 7000
 api.endDisconnectedSessions(new Set(['0xabc']))
+api.endDisconnectedSessions(new Set())
+await flush()
+assert.equal(events.length, 1)
+now += 5000
 api.endDisconnectedSessions(new Set())
 await flush()
 assert.equal(events[1].properties.duration_seconds, 12)
@@ -65,4 +73,37 @@ for (const [value, expected] of [['false', 6], ['', 6], ['true', 7]]) {
   await flush()
   assert.equal(events.length, expected)
 }
+
+const fail = async () => { throw new Error('Unavailable') }
+for (const [storage, expected] of [[{ get: fail }, false], [{ set: fail }, true]]) {
+  const isolated = server('https://worlds.decentraland.org', false, { storage })
+  isolated.startSession('0x123', 1, false)
+  await flush()
+  assert.equal(events.at(-1).distinct_id, '0x123')
+  assert.equal(events.at(-1).event, 'session started')
+  assert.equal(events.at(-1).properties.is_new_user, expected)
+}
+
+// An outage cannot occupy the gameplay slots or create an unbounded backlog.
+const held = []
+const slow = server('https://worlds.decentraland.org', false, {
+  send: () => new Promise((resolve, reject) => held.push({ resolve, reject }))
+})
+const before = events.length
+for (let i = 0; i < 50; i++) slow.trackServerEvent('0xabc', 'level completed', { level: i })
+await flush()
+assert.equal(held.length, 2)
+const originalTime = now
+now += 5000
+held.shift().reject(new Error('Expected simulated outage'))
+await flush()
+assert.equal(held.length, 2)
+assert.equal(events.at(-1).properties.level, 2)
+assert.equal(events.at(-1).timestamp, new Date(originalTime).toISOString())
+while (held.length) {
+  assert.ok(held.length <= 2)
+  held.shift().resolve({ ok: true })
+  await flush()
+}
+assert.equal(events.length - before, 18)
 console.log('Analytics checks passed')
